@@ -295,10 +295,17 @@ export async function saveRadarSources(sources: RadarSource[], dataDir?: string)
     } else if (!OVERSEAS_KINDS.includes(upgraded.kind)) {
       throw new Error(`「${name}」的类型未知：${upgraded.kind}`);
     }
-    const key = upgraded.kind === "rss" ? `rss:${upgraded.config.url}` : upgraded.kind;
-    if (seenKey.has(key)) continue; // 同 URL / 同海外源去重
+    // 同 URL / 同清单源 / 同检索词才算重复:搜索型源按词各开一路(YouTube 爆款 · AI agent 与 · Claude Code 并存)
+    const key = upgraded.kind === "rss"
+      ? `rss:${upgraded.config.url}`
+      : LIST_KINDS.has(upgraded.kind)
+        ? upgraded.kind
+        : `${upgraded.kind}:${String(upgraded.config.keyword ?? "").trim().toLowerCase()}`;
+    if (seenKey.has(key)) continue;
     seenKey.add(key);
-    const id = upgraded.id && upgraded.id.trim() ? upgraded.id.trim() : `src-${Date.now()}-${clean.length}`;
+    // id 是缓存归属与间隔计时的键:撞了 id 的两路源会互相沿用对方的条目,后来者换新 id
+    const given = upgraded.id?.trim() ?? "";
+    const id = given && !clean.some((s) => s.id === given) ? given : `src-${Date.now()}-${clean.length}`;
     clean.push({ ...upgraded, id, name });
   }
   const dir = getDataDir(dataDir);

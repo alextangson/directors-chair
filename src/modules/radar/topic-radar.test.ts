@@ -354,6 +354,35 @@ describe("user-configurable sources (IA v4.2 §A1)", () => {
     expect(saved).toHaveLength(1);
   });
 
+  it("saveRadarSources keeps search sources with different keywords, dedupes list sources by kind", async () => {
+    const { saveRadarSources } = await import("./topic-radar.js");
+    const saved = await saveRadarSources(
+      [
+        { id: "yt-agent", kind: "youtube_search", name: "YT · AI agent", enabled: true, config: { keyword: "AI agent" } },
+        { id: "yt-cc", kind: "youtube_search", name: "YT · Claude Code", enabled: true, config: { keyword: "Claude Code" } },
+        { id: "yt-cc2", kind: "youtube_search", name: "YT · claude code 重复", enabled: true, config: { keyword: " claude code " } },
+        { id: "x1", kind: "x", name: "X", enabled: true, config: {} },
+        { id: "x2", kind: "x", name: "X 重复", enabled: true, config: { keyword: "ignored" } },
+      ],
+      testDir,
+    );
+    expect(saved.map((s) => s.id)).toEqual(["yt-agent", "yt-cc", "x1"]);
+  });
+
+  it("saveRadarSources gives a fresh id to a kept source whose id collides", async () => {
+    const { saveRadarSources } = await import("./topic-radar.js");
+    const saved = await saveRadarSources(
+      [
+        { id: "yt", kind: "youtube_search", name: "YT · AI agent", enabled: true, config: { keyword: "AI agent" } },
+        { id: "yt", kind: "youtube_search", name: "YT · Claude Code", enabled: true, config: { keyword: "Claude Code" } },
+      ],
+      testDir,
+    );
+    expect(saved).toHaveLength(2);
+    expect(saved[0].id).toBe("yt");
+    expect(saved[1].id).not.toBe("yt");
+  });
+
   it("refreshTopicRadar pulls from the user-configured source list", async () => {
     const { saveRadarSources } = await import("./topic-radar.js");
     await saveRadarSources(
