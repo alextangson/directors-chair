@@ -13,7 +13,7 @@
 - 本轮的 `mix.flac`、`voice.flac` 和 `scripts/sound_mix_check.py` 的报告，都在 `99-cache/audio/mix-vNNN/`。审核者可以自己重跑脚本，但不写任何音频文件。
 - 同一系列之前 2–3 条视频的配乐表（在各项目的 `05-audio/`），用来查套模板。
 - [sound-design.md](sound-design.md) 本身。
-- 动效镜头的动作事件表（`<clip>.motion-events.json`），用来查有没有漏配的主动作冲击、有没有给次要动作乱配音效、`heavy` 冲击和配乐重音是不是落在同一批句子上。
+- 动效镜头的动作事件表（`<clip>.motion-events.json`），用来查主动作冲击没配音效、次要动作配了音效、`heavy` 冲击没落在重音句上的地方。这些不自动算错：执行记录里写了取舍理由且说得通的放行，没写理由的才列出来。
 
 审核者不改时间线。它只出报告，报告写进项目的 `05-audio/sound-review-vNNN.md`。
 

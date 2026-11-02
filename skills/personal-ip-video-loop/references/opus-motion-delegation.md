@@ -50,10 +50,11 @@ Codex 检查语义、模型身份、时长/画幅/帧率、完整解码、文字
     {"frame": 55, "phase": "impact", "label": "纸屑飞起", "force": "light", "primary": false},
     {"frame": 66, "phase": "settle", "label": "红章停稳", "force": "light", "primary": true}
   ],
+  "moving": [[42, 66]],
   "holds": [[66, 96]]
 }
 ```
 
-- `frame` 是这段视频自己的第几帧（从 0 起），不是时间线帧号；放上时间线后换算：时间线帧 = 放置起点 + (frame − 源入点帧) ÷ 播放速率；落在裁掉部分的事件丢弃。
+- `frame` 是这段视频自己的第几帧（从 0 起，按本表的 `fps`），不是时间线帧号。放上时间线后先换成秒再换帧：时间线帧 = 放置起点帧 + round((frame ÷ fps − 源入点秒) ÷ 播放速率 × 时间线 fps)；落在裁掉部分的事件丢弃。
 - `phase` 取 `anticipation` / `impact` / `settle` / `cut`；`force` 取 `heavy` / `normal` / `light`，按画面里实际的力，不按想不想配音效。
-- `word` 写这个动作对着的口播字（有就写）；`holds` 是故意停住的区间，动效检查在这里看到画面不动不算卡住。
+- `word` 写这个动作对着的口播字（有就写）；`moving` 是画面应当在动的区间，`holds` 是故意停住的区间，都是左闭右开的帧区间 `[起, 止)`，互不重叠；动效检查只在这两类区间里下判断。
