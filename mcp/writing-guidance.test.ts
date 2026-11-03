@@ -18,7 +18,7 @@ import { WRITING_INSTRUCTIONS } from "./writing-instructions.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SKILLS = [
-  "calibrate", "style-calibration", "topic-ideas", "topic-meeting", "research",
+  "style-calibration", "topic-ideas", "topic-meeting", "research",
   "spawn-writer", "write-script", "spawn-batch-writer", "platform-rewrite",
   "humanizer-zh", "content-review", "memory-distill", "pre-publish", "manage-pipeline", "onboarding",
   "video-session",
@@ -106,7 +106,7 @@ describe("writing guidance matches callable product capabilities", () => {
       WRITING_INSTRUCTIONS,
       ...["README.md", "adapters/codex/README.md", "adapters/codex/AGENTS.editor-writer.md",
         "adapters/dsh/README.md", "adapters/dsh/agent-presets/autocrew/agent.cordis.yml",
-        "templates/AGENTS.md", "docs/2026-09-22-host-driven-mcp.md"]
+        "docs/2026-09-22-host-driven-mcp.md"]
         .map(file => readFileSync(path.join(ROOT, file), "utf8")),
     ];
     for (const text of entryPoints) {
@@ -134,7 +134,7 @@ describe("writing guidance matches callable product capabilities", () => {
     expect(WRITING_INSTRUCTIONS).toContain("event_id");
     expect(WRITING_INSTRUCTIONS).toContain("scope=draft");
     expect(WRITING_INSTRUCTIONS).toContain("user_confirmed:true");
-    for (const name of ["calibrate", "style-calibration", "memory-distill"]) {
+    for (const name of ["style-calibration", "memory-distill"]) {
       expect(harness(name), name).not.toContain("autocrew_init");
       expect(harness(name), name).not.toMatch(/(?:读取|更新|写入|追加)\s*`~\/\.autocrew\//);
     }

@@ -2,8 +2,6 @@
 
 Instructions for any coding agent (Claude Code, Codex) developing AutoCrew. Product docs live in `README.md` and `docs/`; this file only holds what you would get wrong without it.
 
-Note: `templates/AGENTS.md` is a product template shipped to end users' workspaces — it is not about developing this repo.
-
 ## Git: one worktree branch per task
 
 Several sessions run on this machine at once, each in its own worktree under `.claude/worktrees/`, and local `main` is shared by all of them.

@@ -3,7 +3,7 @@ name: style-calibration
 surfaces: gui, harness
 gui_summary: 用户要校准风格时用——复用已有样本，确认适用范围后结构化保存
 description: |
-  Calibrate writing style to match user's brand voice. Activate when user provides sample content, asks to set up their brand voice, or wants to calibrate style. Trigger: "风格校准" / "设置风格" / "我的风格是" / "参考这个账号".
+  Calibrate writing style to match user's brand voice. Activate when user provides sample content, asks to set up their brand voice, or wants to calibrate style. Trigger: "风格校准" / "校准风格" / "设置风格" / "我的风格是" / "参考这个账号".
 ---
 
 # 用样本校准表达

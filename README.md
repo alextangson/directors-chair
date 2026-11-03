@@ -242,12 +242,13 @@ MCP 初始化自带流程说明，亦可读取 `autocrew://writing-guide` 或使
 
 | 环节 | 技能 |
 | --- | --- |
-| 定位与声音 | `calibrate`、`style-calibration` |
+| 定位与声音 | `onboarding`、`style-calibration` |
 | 找题与备料 | `topic-ideas`、`schedule-meeting`（排期会）、`topic-meeting`（选题会）、`research` |
-| 编排与写稿 | `spawn-writer`、`write-script`、`spawn-batch-writer` |
+| 编排与写稿 | `write-script`（抖音口播）、`spawn-writer`、`spawn-batch-writer`、`video-session`（一条视频从头到尾） |
 | 改写与把关 | `platform-rewrite`、`humanizer-zh`、`content-review` |
+| 剪辑与封面（Codex） | `personal-ip-video-loop`、`cover-generator` |
 | 用户反馈 | `memory-distill` |
-| 后续流程 | `pre-publish`、`manage-pipeline` |
+| 发布 | `pre-publish`、`publish-content`、`manage-pipeline` |
 
 这些技能是操作指引，不意味着同名独立 agent 已经运行。实际分工由工具的任务、材料包、审稿结果和交接记录证明。
 
