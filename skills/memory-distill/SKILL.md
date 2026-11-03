@@ -1,7 +1,7 @@
 ---
 name: memory-distill
 description: |
-  记录创作者反馈，改进后续内容。用户对选题或非抖音平台稿件（写作包流程）表示认可、打回、修改或给意见时使用，也用于创作者档案级偏好。抖音口播稿（autocrew_draft 路径）的改稿意见不走这里：由 write-script 的 save 带 feedback 记录，长期规则用 propose_promotion 提升。
+  记录创作者反馈，改进后续内容。用户对非抖音平台稿件（写作包流程）表示认可、打回、修改或给意见时使用，也用于创作者档案级偏好。抖音口播稿（autocrew_draft 路径）的任何反馈都不走这里：由 write-script 的 save 带 feedback 记录，长期规则用 propose_promotion 提升。
 ---
 
 # 记录创作者反馈
