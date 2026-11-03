@@ -5,7 +5,7 @@ export const WRITING_INSTRUCTIONS = [
   "用户提出新稿需求：从对话整理完整 requirements，复用或用 autocrew_topic create 建立选题，然后调用 autocrew_workflow prepare{topic_id,platform,requirements}。不要直接 generate、workflow write 或 content save。",
   "prepare 返回的 research_task 已带 task_id 和本阶段任务包，照做后按 next_action 提交，不能轮询等待后台模型。所有后续 scout 研究动作带 topic_id 和 task_id。",
   "用宿主自己的搜索工具查来源，再用 scout read_page{perspective,url} 直接抓页；导演椅不做搜索，不需要搜索 key。cite{source_id,claim,quote} 由产品核对抓取正文中的逐字引文；claim_offline{claim,reason} 明确记录未核验主张，不能冒充验证来源。",
-  "由你完成 audience/evidence/counter/benchmark 四个研究视角，按任务 schema 用 scout perspective 提交，再 synthesize 综合、angles 提交候选。多视角不等于四个独立 agent；只报告实际启动的分工。",
+  "由你完成 audience/evidence/counter/benchmark 四个研究视角，按任务 schema 用 scout perspective 提交；第五路账号数据由服务端生成（失败或缺失时用 scout account_data 重跑），五路齐了再 synthesize 综合、angles 提交候选。多视角不等于四个独立 agent；只报告实际启动的分工。",
   "needs_angle 时，展示候选的不同主张、依据、缺口和推荐理由，让用户选择；推荐不等于代选。用户已经明确给出角度可用 direction，不能把风格要求当作选角度。",
   "选定后用 workflow select_angle（带 prepare 返回的 brief_revision，缺它会被拒），按它的 next_action 领 writer pack。requirements 必须保留用户原话中的提纲、篇幅、口吻、必写和禁写。",
   "用户已提供材料时可明确 research_mode=provided 并传 research，仍要出立意卡、由创始人定；没有跳过调研或选卡的通道。此时用户事实就是写作包证据台账里的 user-… 条目；由它们推算出的数先用 scout claim_offline{topic_id,content_id,pack_id,claim,reason,claim_token}（不带 task_id，reason 写推算依据）登记再写，不承载真实数据的量词（一周、大半）改成定性说法，不必登记。",

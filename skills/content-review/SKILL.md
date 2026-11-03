@@ -12,7 +12,7 @@ trigger: 当用户说“审核”“review”“检查内容”“这篇能发�
 
 ## 正式交稿链
 
-新稿或正式修改按 `write-script`：`autocrew_workflow prepare → 宿主调研与选角 → autocrew_writer pack → 宿主写作 → submit`。默认 `review=host`，收到 `awaiting_host_review` 后执行：
+抖音口播稿的修改走 `write-script` 的改稿步骤（`autocrew_draft save` 带 `feedback`）；其他平台的新稿或正式修改按 `spawn-writer`：`autocrew_workflow prepare → 宿主调研与选角 → autocrew_writer pack → 宿主写作 → submit`。默认 `review=host`，收到 `awaiting_host_review` 后执行：
 
 1. `autocrew_review_desk {action:"pack", content_id}` 领取当前版本的审稿包，通读 `system` / `user`、规划、证据与正文；保存 `review_pack_id`、写稿 `attempt` 和 `draft_hash`。
 2. 宿主实际完成规划、事实、表达和受众检查。按返回 schema 组织 `issues`；逐项引用原句、原因及建议，空问题仅用于确实审完且未发现问题的稿件。

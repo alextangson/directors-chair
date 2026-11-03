@@ -1,7 +1,7 @@
 ---
 name: research
 description: |
-  Content topic research and angle discovery. Activate when user asks to find topics, research a topic in depth, analyze competitor content, or generate content angles for Chinese social media (Xiaohongshu, Douyin, WeChat).
+  选题会（topic-meeting）内部的调研步骤手册：深入调研一个选题、分析同类内容、产出候选立意。用户要深入调研某个题、分析竞品内容或出立意角度时使用。
 ---
 
 # 宿主调研与立意
@@ -29,6 +29,8 @@ description: |
 ## 宿主完成四个视角与交接
 
 `perspective` 取 `audience`（读者问题）、`evidence`（事实依据）、`counter`（反证与限制）、`benchmark`（同类内容与差异）。每个视角由你分析，按任务包提供的 schema 用 `action:"perspective"` 和 `payload` 交回，引用实际证据编号。多视角不代表启动了四个独立 agent；只有宿主确实派发并收到结果才可这样报告。
+
+第五路「账号数据」由服务端确定性生成，不用你写；五路齐了才收 `synthesize`。账号数据失败或缺失时调 `autocrew_scout {action:"account_data", topic_id, task_id}` 重跑。
 
 收齐视角后，由你综合，再 `action:"synthesize"` 提交 `payload`；有离线主张时按工具 schema 明确传 `offline_claim_ids`。没有明确方向时继续 `action:"angles"` 提交不同立意候选的 `payload`，不能只想出一张然后自选。所有提交字段以当前任务包与工具 schema 为准；已完成阶段不可直接覆盖，要重做用新任务。
 

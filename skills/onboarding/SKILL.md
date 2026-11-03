@@ -11,4 +11,4 @@ description: 首次使用时读取已有档案，直接推进用户任务；已�
 
 用户要求校准时使用 `style-calibration`；已明确确认的资料用 `autocrew_editorial update_profile`，带 `user_confirmed:true`，只有实际认可画像才 `confirm_audience:true`。不靠空初始化调用存档案。
 
-用户要写作时按 `spawn-writer` / `write-script` 完成宿主调研、选角、材料包、写作与 `autocrew_review_desk` 审稿；根据真实回执说明材料、草稿和审稿状态。一次请求里推断出的偏好不自动升级为长期风格，真实反馈默认只影响本稿。
+用户要写作时：抖音口播走 `write-script`；其他平台先开 `topic-meeting` 再按 `spawn-writer` 完成宿主调研、选角、材料包、写作与 `autocrew_review_desk` 审稿；根据真实回执说明材料、草稿和审稿状态。一次请求里推断出的偏好不自动升级为长期风格，真实反馈默认只影响本稿。

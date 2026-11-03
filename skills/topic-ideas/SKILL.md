@@ -3,7 +3,7 @@ name: topic-ideas
 surfaces: gui, harness
 gui_summary: 用户给模糊方向要选题时用——拆受众张力、出候选、入灵感库
 description: |
-  Interactive topic brainstorming from a seed idea. Activate when user gives a rough idea and wants to explore angles. Trigger: "帮我想" / "想选题" / "这个方向怎么样" / "灵感" / seed idea + "怎么做内容".
+  从一个种子想法互动构思选题。用户给了模糊想法、想探索方向时使用。触发：「帮我想」「想选题」「这个方向怎么样」「灵感」，或种子想法 +「怎么做内容」。
 ---
 
 # 选题构思
