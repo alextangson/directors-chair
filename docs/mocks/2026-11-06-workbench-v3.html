@@ -1,0 +1,250 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>工作台 v3 样屏：图标 + 渐进式披露（2026-11-06）</title>
+<style>
+:root {
+  --bg: #F5F4EF; --card: #FFFFFF; --border: #DCD9CF; --ink: #16150F; --muted: #8B877B; --text-2: #6E6A5E;
+  --hot: #C63D00; --success: #14523F; --lane: #ECEAE2; --line-2: #B9B5A8; --line-soft: #E8E6E1; --danger-line: #E5C2B5;
+  --font-display: Georgia, "Songti SC", "STSong", serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 14px; line-height: 1.6; color: var(--ink); background: var(--bg); }
+svg.i { width: 16px; height: 16px; flex: 0 0 auto; stroke: currentColor; fill: none; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; vertical-align: -3px; }
+svg.i.sm { width: 14px; height: 14px; }
+.top { height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 22px; padding: 0 16px; }
+.top b { font-family: var(--font-display); font-size: 17px; margin-right: 24px; }
+.top span { color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
+.top .on { background: var(--lane); padding: 4px 12px; border-radius: 8px; color: var(--ink); font-weight: 600; }
+.page { max-width: 1120px; margin: 0 auto; padding: 28px 0 64px; }
+.label { font-size: 12px; color: var(--muted); letter-spacing: .02em; text-transform: none; margin: 36px 0 10px; display: flex; align-items: center; gap: 8px; }
+.label::after { content: ""; flex: 1; border-top: 1px dashed var(--line-2); }
+.head { display: flex; align-items: center; gap: 18px; margin-bottom: 14px; }
+h1 { font-family: var(--font-display); font-size: 28px; font-weight: 400; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; color: var(--text-2); display: inline-flex; gap: 6px; align-items: center; }
+.tabs .on { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.pill-warn { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--hot); border: 1px solid var(--danger-line); background: #FBF1EC; padding: 5px 12px; border-radius: 999px; }
+.pill-warn a { color: var(--hot); font-weight: 600; text-decoration: none; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 18px 22px; margin-bottom: 14px; }
+.card-h { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.card-h h2 { font-size: 16px; font-weight: 600; }
+.card-h .muted { color: var(--muted); font-size: 12px; }
+.ibtn { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-2); border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; background: var(--card); }
+.chips { display: flex; gap: 8px; margin-bottom: 12px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 4px 12px; font-size: 13px; background: var(--card); }
+.chip b { font-variant-numeric: tabular-nums; }
+.chip.boom { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.chip.push { background: var(--lane); }
+.chip.pool { color: var(--hot); border-color: var(--danger-line); background: #FBF1EC; }
+.chip.stop, .chip.none { color: var(--muted); border-style: dashed; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { font-size: 12px; font-weight: 400; color: var(--muted); text-align: right; padding: 6px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th span { display: inline-flex; gap: 4px; align-items: center; }
+th:first-child, td:first-child { text-align: left; }
+td { padding: 8px 6px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
+tr.base td { color: var(--muted); font-size: 12px; background: #FAF9F5; }
+.t { display: flex; align-items: center; gap: 10px; max-width: 300px; }
+.cover { width: 28px; height: 36px; border-radius: 3px; background: linear-gradient(160deg, #2E4A66, #8B877B); flex: 0 0 auto; }
+.t .tt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t small { color: var(--muted); font-size: 12px; margin-left: 6px; }
+.tier { display: inline-flex; gap: 4px; align-items: center; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); }
+.tier.boom { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.tier.push { background: var(--lane); }
+.tier.pool { color: var(--hot); border-color: var(--danger-line); background: #FBF1EC; }
+.tier.stop, .tier.none { color: var(--muted); border-style: dashed; }
+.curve { color: var(--text-2); }
+.curve b { color: var(--ink); }
+.curve .dim { color: var(--line-2); }
+.good { font-weight: 600; } .bad { color: var(--hot); } .dim { color: var(--line-2); }
+.more { color: var(--line-2); }
+tr.hover td { background: #FBFAF7; }
+tr.hover .more { color: var(--ink); }
+.rowmenu { position: absolute; right: 18px; margin-top: 4px; background: var(--card); border: 1px solid var(--border); border-radius: 6px; box-shadow: 0 8px 26px rgba(22,21,15,.16); padding: 6px; font-size: 13px; text-align: left; white-space: nowrap; }
+.rowmenu div { padding: 5px 10px; display: flex; gap: 8px; align-items: center; border-radius: 4px; }
+.rowmenu div:first-child { background: var(--lane); }
+.tip { position: absolute; width: 300px; background: var(--ink); color: #F8F7F2; font-size: 12px; line-height: 1.6; padding: 10px 12px; border-radius: 6px; white-space: normal; text-align: left; box-shadow: 0 8px 26px rgba(22,21,15,.16); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.bars { display: grid; gap: 10px; }
+.bar-row { display: grid; grid-template-columns: 92px 1fr; gap: 10px; align-items: center; font-size: 13px; }
+.bar-row .n { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); }
+.bar-row .b3 { display: grid; gap: 3px; }
+.b { height: 8px; border-radius: 4px; position: relative; }
+.b i { position: absolute; right: -40px; top: -4px; font-style: normal; font-size: 11px; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.b.boom { background: var(--ink); } .b.push { background: var(--line-2); } .b.pool { background: var(--hot); }
+.key .n { color: var(--ink); font-weight: 600; }
+.legend { display: flex; gap: 12px; font-size: 12px; color: var(--muted); margin-top: 10px; }
+.legend i { display: inline-block; width: 10px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: 0; }
+.goals { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.goal { border: 1px solid var(--line-soft); border-radius: 4px; padding: 10px 12px; }
+.goal .k { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.goal .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.goal .v small { font-size: 12px; color: var(--muted); font-weight: 400; }
+.track { height: 4px; background: var(--lane); border-radius: 2px; margin-top: 6px; position: relative; }
+.track span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--ink); border-radius: 2px; }
+.btns { display: flex; gap: 8px; margin-top: 14px; }
+.btns button { font: inherit; font-size: 13px; padding: 5px 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; display: inline-flex; gap: 6px; align-items: center; }
+.btns .primary { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.fold { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 10px 22px; margin-bottom: 8px; display: flex; gap: 10px; align-items: center; color: var(--text-2); }
+.fold .r { margin-left: auto; color: var(--muted); }
+/* 首页账号条 */
+.acc { display: grid; grid-template-columns: repeat(5, 1fr); background: var(--card); border: 1px solid var(--border); border-radius: 4px; }
+.acc > div { padding: 14px 16px; border-right: 1px solid var(--line-soft); }
+.acc > div:last-child { border-right: 0; }
+.acc .p { display: flex; gap: 6px; align-items: center; color: var(--text-2); font-size: 13px; }
+.acc .num { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 4px; }
+.acc .num small { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 4px; }
+.acc .delta { font-size: 12px; color: var(--success); }
+.acc .warn { color: var(--hot); font-size: 13px; display: flex; gap: 6px; align-items: center; margin-top: 10px; }
+.acc .warn a { margin-left: auto; color: var(--hot); font-weight: 600; text-decoration: none; }
+.acc .ghost { color: var(--line-2); }
+/* 管线卡片 */
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; }
+.pcard { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 12px 14px; width: 260px; }
+.pcard .tt { font-weight: 600; line-height: 1.45; }
+.pcard .seg { display: flex; gap: 3px; margin: 8px 0 6px; }
+.pcard .seg i { width: 22px; height: 4px; border-radius: 2px; background: var(--lane); }
+.pcard .meta { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+.pcard .old div { font-size: 13px; color: var(--text-2); display: flex; gap: 6px; align-items: center; line-height: 1.9; }
+.pcard .old .hot { color: var(--hot); }
+.dests { display: flex; gap: 6px; margin-top: 8px; }
+.dest { position: relative; width: 26px; height: 26px; border-radius: 6px; border: 1px solid var(--border); display: grid; place-items: center; color: var(--text-2); }
+.dest::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--card); background: var(--line-2); }
+.dest.wait::after { background: #B26A00; } .dest.done::after { background: var(--ink); } .dest.none::after { background: var(--card); box-shadow: inset 0 0 0 1.5px var(--line-2); }
+.cap { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+.note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+.mock-tag { position: fixed; right: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 4px; opacity: .85; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <symbol id="play" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 8.5v7l6-3.5z"/></symbol>
+  <symbol id="exit" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4"/><path d="M9 16l-4-4 4-4"/><path d="M5 12h10"/></symbol>
+  <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2"/><path d="M10 2h4"/></symbol>
+  <symbol id="bookmark" viewBox="0 0 24 24"><path d="M6 4h12v17l-6-4-6 4z"/></symbol>
+  <symbol id="share" viewBox="0 0 24 24"><path d="M14 5l6 6-6 6"/><path d="M20 11H10a6 6 0 0 0-6 6v2"/></symbol>
+  <symbol id="userplus" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0"/><path d="M19 8v6M16 11h6"/></symbol>
+  <symbol id="boss" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M5 21a7 7 0 0 1 14 0"/><path d="M12 13l-1.5 3 1.5 4 1.5-4z"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></symbol>
+  <symbol id="rocket" viewBox="0 0 24 24"><path d="M12 3c4 2 6 6 5 11l-3 3h-4l-3-3c-1-5 1-9 5-11z"/><circle cx="12" cy="10" r="2"/><path d="M8 17l-3 4M16 17l3 4"/></symbol>
+  <symbol id="up" viewBox="0 0 24 24"><path d="M5 17l6-6 4 4 5-6"/><path d="M15 9h5v5"/></symbol>
+  <symbol id="box" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="2"/><path d="M4 10h16"/></symbol>
+  <symbol id="pause" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M10 9v6M14 9v6"/></symbol>
+  <symbol id="hourglass" viewBox="0 0 24 24"><path d="M7 3h10M7 21h10M8 3c0 5 8 5 8 9s-8 4-8 9M16 3c0 5-8 5-8 9s8 4 8 9"/></symbol>
+  <symbol id="cloudoff" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.5-8 6 6 0 0 1 11.3-1.5A4.5 4.5 0 0 1 18 18z"/><path d="M4 4l16 16"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18v.5"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="dots" viewBox="0 0 24 24"><path d="M6 12h.5M12 12h.5M18 12h.5" stroke-width="3"/></symbol>
+  <symbol id="tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
+  <symbol id="pen" viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></symbol>
+  <symbol id="spark" viewBox="0 0 24 24"><path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/></symbol>
+  <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 2 3h10a2 2 0 0 0 2-3l-5-9V3"/></symbol>
+  <symbol id="target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+  <symbol id="list" viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.5M4 12h.5M4 18h.5"/></symbol>
+  <symbol id="dy" viewBox="0 0 24 24"><path d="M14 3v11a3.5 3.5 0 1 1-3.5-3.5"/><path d="M14 3c.5 3 2.5 4.5 5 4.5"/></symbol>
+  <symbol id="wx" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 9l2 6 2-4 2 4 2-6"/></symbol>
+  <symbol id="xhs" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="3"/><path d="M7 10v4M10 10v4M13 10h4M15 10v4"/></symbol>
+  <symbol id="bili" viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="3"/><path d="M8 4l2 3M16 4l-2 3M9 12v2M15 12v2"/></symbol>
+  <symbol id="mp" viewBox="0 0 24 24"><circle cx="9" cy="10" r="5"/><circle cx="16" cy="14" r="4"/></symbol>
+  <symbol id="yt" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="4"/><path d="M10 9.5v5l4-2.5z"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M5 4l14 16M19 4L5 20"/></symbol>
+</svg>
+
+<div class="top"><b>导演椅</b><span>首页</span><span>内容管线</span><span>设置</span><span class="on">数据</span></div>
+<div class="page">
+
+  <div class="label">① 数据页：第一眼只看「几个数 + 一个结论」，口径、原因、手填都收进 ⓘ 和 ⋯</div>
+  <div class="head">
+    <h1>数据</h1>
+    <div class="tabs"><button class="on"><svg class="i sm"><use href="#dy"/></svg>抖音</button><button><svg class="i sm"><use href="#wx"/></svg>视频号</button><button><svg class="i sm"><use href="#xhs"/></svg>小红书</button></div>
+    <div class="pill-warn"><svg class="i sm"><use href="#warn"/></svg>抖音停在 11-02 · 视频号停在 10-29<a href="#">去登录 →</a></div>
+  </div>
+
+  <div class="card" style="position:relative">
+    <div class="card-h"><h2>最近 10 条，起来了几条</h2><span class="muted">同龄比：都按发布后第 1 / 3 / 7 天</span><span class="ibtn"><svg class="i sm"><use href="#info"/></svg>口径</span></div>
+    <div class="chips">
+      <span class="chip boom"><svg class="i sm"><use href="#rocket"/></svg>放量 <b>2</b></span>
+      <span class="chip push"><svg class="i sm"><use href="#up"/></svg>加推 <b>4</b></span>
+      <span class="chip pool"><svg class="i sm"><use href="#box"/></svg>卡池 <b>1</b></span>
+      <span class="chip stop"><svg class="i sm"><use href="#pause"/></svg>数据停了 <b>2</b></span>
+      <span class="chip none"><svg class="i sm"><use href="#cloudoff"/></svg>没回来 <b>1</b></span>
+    </div>
+    <table>
+      <thead><tr>
+        <th>作品</th><th>档位</th><th><span><svg class="i sm"><use href="#play"/></svg>D+1 → 3 → 7</span></th>
+        <th><span><svg class="i sm"><use href="#exit"/></svg>2秒跳出</span></th><th><span><svg class="i sm"><use href="#timer"/></svg>5秒完播</span></th>
+        <th><span><svg class="i sm"><use href="#bookmark"/></svg>收藏‰</span></th><th><span><svg class="i sm"><use href="#share"/></svg>转发‰</span></th>
+        <th><span><svg class="i sm"><use href="#userplus"/></svg>涨粉/万</span></th><th><span><svg class="i sm"><use href="#boss"/></svg>31岁+</span></th><th></th>
+      </tr></thead>
+      <tbody>
+        <tr class="base"><td>账号平时</td><td></td><td>D+7 4,323</td><td>39.0%</td><td>33.2%</td><td>4.2</td><td>1.1</td><td>≥20</td><td>≥55%</td><td></td></tr>
+        <tr><td><div class="t"><span class="cover"></span><span class="tt">公司数据能不能给 AI？三星禁了三年，又全放开了</span><small>11-05</small></div></td><td><span class="tier none"><svg class="i sm"><use href="#cloudoff"/></svg>没回来</span></td><td class="curve dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="dim">—</td><td class="more"><svg class="i"><use href="#dots"/></svg></td></tr>
+        <tr><td><div class="t"><span class="cover"></span><span class="tt">两个月100万播放，背后就我一个人加AI</span><small>11-02</small></div></td><td><span class="tier stop"><svg class="i sm"><use href="#pause"/></svg>停了</span></td><td class="curve"><b>4,658</b> <span class="dim">→ ‖</span></td><td>38.7%</td><td>32.6%</td><td class="good">14.0</td><td class="bad">0.6</td><td class="dim">—</td><td class="dim">—</td><td class="more"><svg class="i"><use href="#dots"/></svg></td></tr>
+        <tr class="hover"><td><div class="t"><span class="cover"></span><span class="tt">AI 用得最狠的公司，员工开会反而多了两成</span><small>10-30</small></div></td><td><span class="tier pool"><svg class="i sm"><use href="#box"/></svg>卡池</span></td><td class="curve">991 → <b>1,444</b> <span class="dim">→ ‖</span></td><td class="bad">41.5%</td><td>32.7%</td><td>4.2</td><td class="bad">0.0</td><td class="dim">—</td><td class="dim">—</td><td class="more"><svg class="i"><use href="#dots"/></svg>
+          <div class="rowmenu"><div><svg class="i sm"><use href="#pen"/></svg>补后台数（涨粉 / 31岁+）</div><div><svg class="i sm"><use href="#tag"/></svg>标支柱：旧定位 ▸</div><div><svg class="i sm"><use href="#list"/></svg>看各次快照</div></div></td></tr>
+        <tr><td><div class="t"><span class="cover"></span><span class="tt">AI交来的东西，为什么越读越累？</span><small>10-28</small></div></td><td><span class="tier boom"><svg class="i sm"><use href="#rocket"/></svg>放量</span></td><td class="curve">1.1万 → <b>3.4万</b> <span class="dim">→ ‖</span></td><td class="good">34.8%</td><td class="good">37.9%</td><td class="good">11.1</td><td class="good">2.1</td><td>11.4<sup class="dim">手</sup></td><td>40.3%<sup class="dim">手</sup></td><td class="more"><svg class="i"><use href="#dots"/></svg></td></tr>
+        <tr><td><div class="t"><span class="cover"></span><span class="tt">2026 主流 agent 从夯到拉：垫底的不是最难用的</span><small>10-24</small></div></td><td><span class="tier boom"><svg class="i sm"><use href="#rocket"/></svg>放量</span></td><td class="curve">1.4万 → 8.5万 → <b>10.9万</b></td><td class="good">31.4%</td><td class="good">47.9%</td><td class="good">6.4</td><td>1.0</td><td>17.1<sup class="dim">手</sup></td><td class="good">62.9%<sup class="dim">手</sup></td><td class="more"><svg class="i"><use href="#dots"/></svg></td></tr>
+        <tr><td><div class="t"><span class="cover"></span><span class="tt">安克内部的 AI 转型，真正值钱的不在 agent</span><small>10-20</small></div></td><td><span class="tier push"><svg class="i sm"><use href="#up"/></svg>加推</span></td><td class="curve">9,419 → 1.1万 → <b>1.2万</b></td><td>38.1%</td><td class="good">39.6%</td><td class="good">18.8</td><td class="good">8.0</td><td class="good">50.7<sup class="dim">手</sup></td><td class="good">62.6%<sup class="dim">手</sup></td><td class="more"><svg class="i"><use href="#dots"/></svg></td></tr>
+      </tbody>
+    </table>
+    <div class="note">还有 4 条 ▾ · 点档位小标签只看那一档</div>
+    <div class="tip" style="right:24px; top:44px">同龄比：D+3 = 发布后第 3 天的累计播放，缺当天用前后一天（标 ≈）。档位看 D+7：卡池 &lt; 2,500 · 加推 2,500–3 万 · 放量 &gt; 3 万；没到 D+7 先按 D+3。粗体好于平时、红色差于平时。「手」= 你手填的后台数。<br><span style="opacity:.6">（ⓘ 悬停时才出现，平时不占地方）</span></div>
+  </div>
+
+  <div class="grid2">
+    <div class="card">
+      <div class="card-h"><h2>起来的和卡住的，差在哪</h2><span class="ibtn"><svg class="i sm"><use href="#info"/></svg></span></div>
+      <div class="bars">
+        <div class="bar-row key"><span class="n"><svg class="i sm"><use href="#timer"/></svg>5秒完播</span><div class="b3"><div class="b boom" style="width:86%"><i>42.9%</i></div><div class="b push" style="width:73%"><i>36.7%</i></div><div class="b pool" style="width:56%"><i>27.9%</i></div></div></div>
+        <div class="bar-row"><span class="n"><svg class="i sm"><use href="#exit"/></svg>2秒跳出</span><div class="b3"><div class="b boom" style="width:66%"><i>33.1%</i></div><div class="b push" style="width:77%"><i>38.6%</i></div><div class="b pool" style="width:90%"><i>45.3%</i></div></div></div>
+        <div class="bar-row"><span class="n"><svg class="i sm"><use href="#bookmark"/></svg>收藏‰</span><div class="b3"><div class="b boom" style="width:80%"><i>8.7</i></div><div class="b push" style="width:40%"><i>4.3</i></div><div class="b pool" style="width:37%"><i>4.0</i></div></div></div>
+      </div>
+      <div class="legend"><span><i style="background:var(--ink)"></i>放量 2</span><span><i style="background:var(--line-2)"></i>加推 8</span><span><i style="background:var(--hot)"></i>卡池 7</span><span style="margin-left:auto">近 30 天 17 条 · 只看方向</span></div>
+      <div class="btns"><button class="primary"><svg class="i sm"><use href="#spark"/></svg>问总编辑为什么</button><button><svg class="i sm"><use href="#book"/></svg>看复盘</button></div>
+    </div>
+    <div class="card">
+      <div class="card-h"><h2>新定位 · 12-03 验收</h2><span class="tier stop" style="margin-left:6px">还早 · 发了 1 条</span><span class="ibtn"><svg class="i sm"><use href="#info"/></svg></span></div>
+      <div class="goals">
+        <div class="goal"><div class="k"><svg class="i sm"><use href="#play"/></svg>A 拆作业 · D+7 中位</div><div class="v">— <small>/ 8,000</small></div><div class="track"><span style="width:0"></span></div></div>
+        <div class="goal"><div class="k"><svg class="i sm"><use href="#boss"/></svg>A 拆作业 · 31 岁+</div><div class="v">— <small>/ 55%</small></div><div class="track"><span style="width:0"></span></div></div>
+        <div class="goal"><div class="k"><svg class="i sm"><use href="#userplus"/></svg>B·C 线索题 · 涨粉/万</div><div class="v">— <small>/ 20</small></div><div class="track"><span style="width:0"></span></div></div>
+        <div class="goal"><div class="k"><svg class="i sm"><use href="#chat"/></svg>私信线索 · 讲公司 / 问合作</div><div class="v">2 · 1 <small>/ 5 · 2</small></div><div class="track"><span style="width:40%"></span></div></div>
+      </div>
+      <div class="btns"><button><svg class="i sm"><use href="#chat"/></svg>记本周线索</button></div>
+    </div>
+  </div>
+
+  <div class="fold"><svg class="i"><use href="#flask"/></svg>写法实验 · 8 个，1 个看不出<span class="r">▾</span></div>
+  <div class="fold"><svg class="i"><use href="#target"/></svg>预测账本 · 还没有预测<span class="r">▾</span></div>
+  <div class="fold"><svg class="i"><use href="#list"/></svg>全部作品 · 56 条<span class="r">▾</span></div>
+
+  <div class="label">② 首页账号条：一个平台一个数，掉线的平台合成一句，原因悬停才看</div>
+  <div class="acc">
+    <div><div class="p"><svg class="i sm"><use href="#dy"/></svg>抖音</div><div class="num ghost">—<small>上次成功 11-03</small></div><div class="warn"><svg class="i sm"><use href="#warn"/></svg>要重新登录<a href="#">去登录</a></div></div>
+    <div><div class="p"><svg class="i sm"><use href="#wx"/></svg>视频号</div><div class="num ghost">—<small>上次成功 10-29</small></div><div class="warn"><svg class="i sm"><use href="#warn"/></svg>要重新登录<a href="#">去登录</a></div></div>
+    <div><div class="p"><svg class="i sm"><use href="#xhs"/></svg>小红书</div><div class="num">16,293<small>粉丝</small></div><div class="delta">+1 较昨天</div></div>
+    <div><div class="p"><svg class="i sm"><use href="#bili"/></svg>B站</div><div class="num">10<small>粉丝</small></div><div class="delta" style="color:var(--muted)">持平</div></div>
+    <div><div class="p"><svg class="i sm"><use href="#mp"/></svg>公众号</div><div class="num ghost">—<small>上次成功 10-31</small></div><div class="warn"><svg class="i sm"><use href="#warn"/></svg>要重新登录<a href="#">去登录</a></div></div>
+  </div>
+  <div class="note">现在每张卡下面都是一整段「登录态过期——在 ego lite 里登录抖音后台，之后数据继续自己回来。上次成功 11-03 09:06，之后的数据没抓到。」，三个平台重复三遍；改成一行 + 悬停看原因和上次成功时间。</div>
+
+  <div class="label">③ 内容管线卡片：7 行「某平台 没开始」换成一排平台图标 + 状态点</div>
+  <div class="pair">
+    <div>
+      <div class="cap">现在</div>
+      <div class="pcard"><div class="tt">公司数据能不能给 AI？三星禁了三年，又全放开了</div><div class="seg"><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i></i><i></i><i></i></div><div class="meta"><span>0/7 已发</span><span>11-05</span></div>
+        <div class="old"><div class="hot">抖音 应已公开，等核对</div><div class="hot">视频号 应已公开，等核对</div><div class="hot">小红书 应已公开，等核对</div><div class="hot">B站 应已公开，等核对</div><div>公众号 没开始</div><div>YouTube 没开始</div><div>X 没开始</div></div></div>
+    </div>
+    <div>
+      <div class="cap">改成</div>
+      <div class="pcard"><div class="tt">公司数据能不能给 AI？三星禁了三年，又全放开了</div><div class="seg"><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i style="background:#B26A00"></i><i></i><i></i><i></i></div><div class="meta"><span style="color:#B26A00">4 个等核对</span><span>11-05</span></div>
+        <div class="dests"><span class="dest wait"><svg class="i sm"><use href="#dy"/></svg></span><span class="dest wait"><svg class="i sm"><use href="#wx"/></svg></span><span class="dest wait"><svg class="i sm"><use href="#xhs"/></svg></span><span class="dest wait"><svg class="i sm"><use href="#bili"/></svg></span><span class="dest none"><svg class="i sm"><use href="#mp"/></svg></span><span class="dest none"><svg class="i sm"><use href="#yt"/></svg></span><span class="dest none"><svg class="i sm"><use href="#x"/></svg></span></div>
+        <div class="note">悬停图标看「抖音 应已公开，等核对」；点卡片展开才列全文</div></div>
+    </div>
+  </div>
+</div>
+<div class="mock-tag">样屏 · 数字是 11-06 工作台真实数据</div>
+</body>
+</html>
