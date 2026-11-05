@@ -7,6 +7,9 @@ import { Icon } from "../components/Icon";
 import { PillarItems } from "./DataManual";
 import type { ManualData, Work } from "./data-lib";
 
+/** 同一时间只开一个菜单：开新的先关上一个 */
+let closeOpen: (() => void) | null = null;
+
 export function RowMenu(props: {
   title: string; work: Work | null; manual: ManualData; onChanged: () => void; snapsOpen: boolean;
   onManual: () => void; onSnaps: () => void;
@@ -18,15 +21,20 @@ export function RowMenu(props: {
   const close = (refocus = false) => { setOpen(false); setSub(false); if (refocus) btn.current?.focus(); };
   useEffect(() => {
     if (!open) return;
+    const mine = () => { setOpen(false); setSub(false); };
+    if (closeOpen && closeOpen !== mine) closeOpen();
+    closeOpen = mine;
     wrap.current?.querySelector<HTMLButtonElement>("[role=menu] button")?.focus();
     const away = (e: MouseEvent) => { if (!wrap.current?.contains(e.target as Node)) { setOpen(false); setSub(false); } };
     document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    return () => { document.removeEventListener("mousedown", away); if (closeOpen === mine) closeOpen = null; };
   }, [open]);
   const pickThen = (fn: () => void) => () => { close(); fn(); };
   const { work } = props;
   return (
-    <span className="dm-anchor dv-menu" ref={wrap} onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); close(true); } }}>
+    <span className="dm-anchor dv-menu" ref={wrap}
+      onBlur={(e) => { if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) { setOpen(false); setSub(false); } }}
+      onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); close(true); } }}>
       <button ref={btn} className="dv-dots" aria-label={`更多操作：${props.title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="dots" />
       </button>

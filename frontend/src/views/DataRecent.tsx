@@ -207,6 +207,7 @@ export function RecentCard(props: { platform: string; items: RecentItem[]; base:
   return (
     <QCard q={`最近 ${items.length} 条，起来了几条`} className="dv-card" infoText="口径" info={recentInfo(props.platform === "douyin", props.data.upcoming)}
       aside={<span className="dq-sub">同龄比：都按发布后第 1 / 3 / 7 天</span>}>
+      {props.data.upcoming?.state === "overdue" && <p className="dp-alert" role="status"><Icon name="warn" size={14} />《{props.data.upcoming.title}》到点了还没确认公开</p>}
       <TierChips items={items} filter={filter} onPick={(k) => { setFilter(k); setMore(false); }} />
       <div className="dv-scroll">
         <table className="dv-table">

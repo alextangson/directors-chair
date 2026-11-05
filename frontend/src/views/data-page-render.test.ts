@@ -267,4 +267,33 @@ describe("数据页第四批：渐进式披露（§O.86–88、§N.82–83）", 
     expect(el.querySelector(".dp-card .tier")!.textContent).toBe("还早 · 发了 0 条");
     expect(el.querySelector(".dp-alert")!.textContent).toBe("线索还没开始记");
   });
+
+  it("「⋯」菜单：焦点 Tab 出菜单就关；开另一行的菜单，上一行的先关", async () => {
+    replies = [{ ok: true, data: page() }];
+    await mount();
+    await act(async () => { dotsOf(hang.title).click(); });
+    const items = [...el.querySelectorAll<HTMLButtonElement>("[role=menu] button")];
+    await act(async () => { items[1].focus(); }); // 菜单内移动不关
+    expect(el.querySelector("[role=menu]")).not.toBeNull();
+    const outside = dotsOf(meeting.title);
+    await act(async () => { outside.focus(); });
+    expect(el.querySelector("[role=menu]")).toBeNull();
+    await act(async () => { dotsOf(hang.title).click(); });
+    await act(async () => { dotsOf(meeting.title).click(); });
+    expect(el.querySelectorAll("[role=menu]")).toHaveLength(1);
+    expect(rowOf(meeting.title).querySelector("[role=menu]")).not.toBeNull();
+  });
+
+  it("下一条到点了还没确认公开：卡上露一行提醒；常规定时只在 ⓘ 里", async () => {
+    const up = { contentId: "c1", title: "下一条稿子", time: "2026-11-06T02:00:00Z", platforms: ["douyin"] };
+    replies = [{ ok: true, data: { ...page(), upcoming: { ...up, state: "overdue" } } }];
+    await mount();
+    expect(el.querySelector(".dv-card .dp-alert")!.textContent).toBe("《下一条稿子》到点了还没确认公开");
+    act(() => root.unmount());
+    root = createRoot(el);
+    replies = [{ ok: true, data: { ...page(), upcoming: { ...up, state: "scheduled" } } }];
+    await mount();
+    expect(el.querySelector(".dv-card .dp-alert")).toBeNull();
+    expect(tipOf(el.querySelector(".dv-card .dinfo")!).textContent).toContain("下一条：下一条稿子");
+  });
 });
