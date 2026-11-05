@@ -365,6 +365,23 @@ describe("pullPlatformNow — 入库与状态", () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it("single-flight：先到的档案读得慢，后到的也不能抢先真抓", async () => {
+    const fetcher = vi.fn(async () => okResult());
+    let slowRead: () => void = () => {};
+    const slow = new Promise<void>((r) => (slowRead = r));
+    let reads = 0;
+    // 第一个调用的勾选读卡住，第二个立刻返回——模拟两次读文件完成顺序颠倒
+    const picked = async () => { if (reads++ === 0) await slow; return new Set<string>(["douyin"]); };
+    const options = { dataDir: dir, ...deps({ registry: { douyin: fetcher }, picked }) };
+    const first = pullPlatformNow("douyin", options);
+    const second = await pullPlatformNow("douyin", options);
+    expect(second.status).toBe("in_flight");
+    expect(fetcher).not.toHaveBeenCalled();
+    slowRead();
+    expect((await first).status).toBe("ok");
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
   it("single-flight 跨入口：手动抓着的时候，定时 tick 不重复打这家", async () => {
     await seed("douyin");
     let release: () => void = () => {};
