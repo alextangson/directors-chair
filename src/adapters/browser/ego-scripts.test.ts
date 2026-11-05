@@ -5,6 +5,7 @@
 import { describe, it, expect } from "vitest";
 import { EGO_PAGE_MARKER, EGO_RESULT_MARKER, EGO_VISIT_MARKER, browseScript, finishScript, visitScript, type BrowseParams, type VisitParams } from "./ego-scripts.js";
 import { WECHAT_VIDEO_PLATFORM as WV } from "./wechat-video-stats.js";
+import { DOUYIN_PORTRAIT_TERMINAL_SRC } from "./douyin-audience.js";
 
 type Fn = (...args: unknown[]) => unknown;
 
@@ -290,12 +291,16 @@ describe("visitScript — 逐条进详情页点「观众分析」，只认属于
     riskAfterClicks?: number;
     /** 第一次点击被页面重渲染吞掉（标签没切过去、也不发请求）——2026-11-06 真机现象 */
     swallowFirstClick?: boolean;
+    /** 一进页就有验证弹层盖着（URL 没变，标签在弹层下面仍「可见」） */
+    overlayFromStart?: boolean;
+    /** 画像响应本身说没登录（信封 status_code 8），页面上没有弹层 */
+    expired?: boolean;
   }
   function visitPage(sim: VSim) {
     let queue: unknown[] = [];
     let current = "";
     let clicks = 0;
-    let challenge = "";
+    let challenge = sim.overlayFromStart ? "请完成安全验证" : "";
     let active = false;
     const bodies = new Map<string, string>();
     const actions: string[] = [];
@@ -328,7 +333,7 @@ describe("visitScript — 逐条进详情页点「观众分析」，只认属于
           bodies.set(`stale${clicks}`, "{\"stale\":true}");
           queue.push({ method: "Network.responseReceived", params: { requestId: `stale${clicks}`, response: { url: `${PORTRAIT}?item_id=9999999999999999999`, status: 200 } } });
           if ((sim.silent ?? []).includes(current)) return;
-          bodies.set(`p:${current}`, `{"status_code":0,"for":"${current}"}`);
+          bodies.set(`p:${current}`, sim.expired ? `{"status_code":8}` : `{"status_code":0,"for":"${current}"}`);
           queue.push({ method: "Network.responseReceived", params: { requestId: `p:${current}`, response: { url: `${PORTRAIT}?aid=2906&item_id=${current}`, status: 200 } } });
         },
       },
@@ -341,6 +346,7 @@ describe("visitScript — 逐条进详情页点「观众分析」，只认属于
     tab: { css: "[role=tab]", texts: ["观众分析"] },
     patterns: ["/janus/douyin/creator/data/fans/item/portrait"],
     gates: { riskText: "安全验证|滑块" },
+    terminalSrc: DOUYIN_PORTRAIT_TERMINAL_SRC,
     waitMs: 300, settleMs: 0, navTimeoutMs: 100, pauseMinMs: 0, pauseMaxMs: 0,
     ...over,
   });
@@ -371,6 +377,20 @@ describe("visitScript — 逐条进详情页点「观众分析」，只认属于
     const r = await runVisit(["111"], { silent: ["111"] }, { waitMs: 3_600 });
     expect(r.actions.filter((a) => a === "click:111")).toHaveLength(1);
     expect(r.visits).toEqual([{ key: "111", miss: "no_response", responses: [] }]);
+  });
+
+  it("验证弹层盖着（URL 没变、标签仍可见）→ 不隔着弹层点，gate risk", async () => {
+    const r = await runVisit(["111", "222"], { overlayFromStart: true });
+    expect(r.actions.filter((a) => a.startsWith("click"))).toEqual([]);
+    expect(r.visits).toEqual([]);
+    expect(r.results[0]).toMatchObject({ ok: true, end: "gate", gate: "risk" });
+  });
+
+  it("画像响应本身说没登录（无弹层）→ 这一条交回，后面的不再开，gate login", async () => {
+    const r = await runVisit(["111", "222"], { expired: true });
+    expect(r.visits).toEqual([{ key: "111", miss: null, responses: [{ url: `${PORTRAIT}?aid=2906&item_id=111`, status: 200, body: '{"status_code":8}' }] }]);
+    expect(r.actions).not.toContain(`goto:${detail("222")}`);
+    expect(r.results[0]).toMatchObject({ ok: true, end: "gate", gate: "login" });
   });
 
   it("标签找不到 → 这条记 tab_missing，接着访问下一条；不点任何东西", async () => {

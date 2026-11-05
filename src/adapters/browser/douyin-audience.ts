@@ -28,6 +28,20 @@ const ENVELOPE_NOT_LOGGED_IN = 8;
 const AGE_31_PLUS = ["31-40", "41-50", "50-"];
 const AGE_BUCKETS = new Set(["-18", "18-23", "24-30", ...AGE_31_PLUS]);
 
+/**
+ * 在 ego 子进程里跑（自包含）：一条画像响应本身是不是终止态——HTTP 401/403 或信封 status_code 8 = 没登录，
+ * 461/471 = 风控（与 pull-shared.httpFailure 同口径）。是就当场停手，不再开下一条作品；细判仍交给 parseDouyinPortrait。
+ */
+export const DOUYIN_PORTRAIT_TERMINAL_SRC = `(responses) => {
+  for (const r of responses) {
+    if (r.status === 461 || r.status === 471) return "risk";
+    if (r.status === 401 || r.status === 403) return "login";
+    let j; try { j = JSON.parse(r.body); } catch { continue; }
+    if (j && j.status_code === 8) return "login";
+  }
+  return null;
+}`;
+
 /** 作品详情页（从内容管理点作品打开的就是这个地址） */
 export function douyinDetailUrl(itemId: string): string {
   return `https://creator.douyin.com/creator-micro/work-management/work-detail/${itemId}?enter_from=content`;
@@ -167,6 +181,7 @@ export async function attachDouyinAudience(list: PullResult, opts: AudienceOptio
       tab: AUDIENCE_TAB,
       patterns: [PORTRAIT_URL_PATTERN],
       gates: { riskUrl: RISK_URL_COMMON, loginText: LOGIN_TEXT_COMMON, riskText: RISK_TEXT_COMMON },
+      terminalSrc: DOUYIN_PORTRAIT_TERMINAL_SRC,
       waitMs: opts.waitMs ?? 20_000,
       settleMs: 800,
       navTimeoutMs: 30_000,

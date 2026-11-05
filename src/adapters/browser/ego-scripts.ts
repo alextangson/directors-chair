@@ -310,6 +310,9 @@ const VISIT_MAIN = `      const findTab = async () => {
         }
         if (!seen) return { gate: await gate(true), miss: "tab_missing", responses: [] };
         await pause();
+        // 每次点之前都看一眼验证/登录弹层：弹层盖着时下面的标签可能仍「可见」，不能隔着弹层点
+        const g1 = await gate(true);
+        if (g1) return { gate: g1 };
         const first = await findTab();
         if (!first) return { gate: await gate(true), miss: "tab_missing", responses: [] };
         await clickAt(first);
@@ -324,7 +327,12 @@ const VISIT_MAIN = `      const findTab = async () => {
           collect(await page.events());
           if (mine().length > 0 || clicks >= 3 || Date.now() - lastClick < 3000) continue;
           const again = await findTab();
-          if (again && !again.active) { await clickAt(again); clicks += 1; lastClick = Date.now(); }
+          if (!again || again.active) continue;
+          const g2 = await gate(true);
+          if (g2) return { gate: g2 };
+          await clickAt(again);
+          clicks += 1;
+          lastClick = Date.now();
         }
         if (mine().length === 0) return { gate: await gate(true), miss: "no_response", responses: [] };
         await sleep(P.settleMs);
@@ -337,6 +345,7 @@ const VISIT_MAIN = `      const findTab = async () => {
         pending.splice(0);
         return { gate: null, miss: responses.length ? null : "no_body", responses };
       };
+      const terminalOf = (0, eval)("(" + P.terminalSrc + ")");
       await page.cdp("Network.enable", {});
       await page.events();
       for (let i = 0; i < P.visits.length; i += 1) {
@@ -352,6 +361,10 @@ const VISIT_MAIN = `      const findTab = async () => {
         const got = await openTabAndWait(v);
         if (got.gate) return { end: "gate", gate: got.gate };
         console.log(${JSON.stringify("__VISIT__")} + JSON.stringify({ key: v.key, miss: got.miss, responses: got.responses }));
+        // 响应本身说没登录/被风控（页面上不一定有弹层）：这一条已交回，后面的不再开
+        let terminal = null;
+        try { terminal = terminalOf(got.responses); } catch { /* 判不出就按没终止，交给解析器 */ }
+        if (terminal === "login" || terminal === "risk") return { end: "gate", gate: terminal };
       }
       return { end: "done", gate: null };`;
 
@@ -363,6 +376,8 @@ export interface VisitParams {
   tab: { css: string; texts: string[] };
   patterns: string[];
   gates: BrowseParams["gates"];
+  /** 自包含 JS 函数源码：(responses) => "login" | "risk" | null —— 响应本身是终止态就当场停手，不再开下一条 */
+  terminalSrc: string;
   /** 每条从进页到拿到响应的上限 */
   waitMs: number;
   settleMs: number;

@@ -236,6 +236,7 @@ describe("EgoSession.visit — 逐条访问的通道判定", () => {
     tab: { css: "[role=tab]", texts: ["观众分析"] },
     patterns: ["/portrait"],
     gates: {},
+    terminalSrc: "() => null",
     waitMs: 1, settleMs: 0, navTimeoutMs: 1, pauseMinMs: 0, pauseMaxMs: 0,
   };
   const visitLine = (key: string, miss: string | null = null) => `${EGO_VISIT_MARKER}${JSON.stringify({ key, miss, responses: miss ? [] : [{ url: `x?item_id=${key}`, status: 200, body: "{}" }] })}\n`;

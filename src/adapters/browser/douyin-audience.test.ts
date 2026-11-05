@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import {
   AUDIENCE_MAX_WORKS,
+  DOUYIN_PORTRAIT_TERMINAL_SRC,
   attachDouyinAudience,
   audienceTargets,
   douyinDetailUrl,
@@ -72,6 +73,17 @@ const row = (id: string | undefined, daysAgo: number | null, extra: Partial<Type
   ...(id ? { platformItemId: id } : {}),
   metrics: { views: 100 },
   ...extra,
+});
+
+describe("DOUYIN_PORTRAIT_TERMINAL_SRC(子进程里当场判终止态,与 httpFailure 同口径)", () => {
+  const terminalOf = (0, eval)(`(${DOUYIN_PORTRAIT_TERMINAL_SRC})`) as (rs: Array<{ status: number; body: string }>) => string | null;
+  it("401/403 或信封 8 → login;461/471 → risk;正常画像与坏 JSON → null", () => {
+    expect(terminalOf([{ status: 403, body: "" }])).toBe("login");
+    expect(terminalOf([{ status: 200, body: JSON.stringify({ status_code: 8 }) }])).toBe("login");
+    expect(terminalOf([{ status: 461, body: "" }])).toBe("risk");
+    expect(terminalOf([{ status: 200, body: PORTRAIT }])).toBeNull();
+    expect(terminalOf([{ status: 200, body: "{oops" }])).toBeNull();
+  });
 });
 
 describe("audienceTargets:只看最近 14 天已发布的,从新到旧最多 12 条", () => {
@@ -175,6 +187,7 @@ describe("attachDouyinAudience", () => {
       visits: [{ key: ID, url: douyinDetailUrl(ID), match: `item_id=${ID}` }],
       tab: { css: "[role=tab]", texts: ["观众分析"] },
       patterns: ["/janus/douyin/creator/data/fans/item/portrait"],
+      terminalSrc: DOUYIN_PORTRAIT_TERMINAL_SRC,
       pauseMinMs: 10,
       pauseMaxMs: 20,
     });
