@@ -18,6 +18,8 @@ export function RowMenu(props: {
   const [sub, setSub] = useState(false);
   const wrap = useRef<HTMLSpanElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
+  // Safari 点按钮不给焦点：按下菜单项那一下的失焦 relatedTarget 是 null，别当成「焦点出去了」把菜单关掉吞了这次点击
+  const pressing = useRef(false);
   const close = (refocus = false) => { setOpen(false); setSub(false); if (refocus) btn.current?.focus(); };
   useEffect(() => {
     if (!open) return;
@@ -33,7 +35,8 @@ export function RowMenu(props: {
   const { work } = props;
   return (
     <span className="dm-anchor dv-menu" ref={wrap}
-      onBlur={(e) => { if (open && !wrap.current?.contains(e.relatedTarget as Node | null)) { setOpen(false); setSub(false); } }}
+      onPointerDown={() => { pressing.current = true; }} onPointerUp={() => { pressing.current = false; }} onPointerCancel={() => { pressing.current = false; }}
+      onBlur={(e) => { if (open && !pressing.current && !wrap.current?.contains(e.relatedTarget as Node | null)) { setOpen(false); setSub(false); } }}
       onKeyDown={(e) => { if (e.key === "Escape" && open) { e.stopPropagation(); close(true); } }}>
       <button ref={btn} className="dv-dots" aria-label={`更多操作：${props.title}`} aria-haspopup="menu" aria-expanded={open} onClick={() => (open ? close() : setOpen(true))}>
         <Icon name="dots" />
