@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import type { DataPageData } from "./data-lib";
-import { hang, jobs, meeting, million, pullRow, row } from "./data-fixtures";
+import { hang, jobs, meeting, million, pullRow, row, snap, work } from "./data-fixtures";
 
 type R = { ok: true; data: DataPageData } | { ok: false; error: string };
 let replies: Array<R | Promise<R>> = [];
@@ -87,6 +87,20 @@ describe("数据页状态", () => {
     expect(el.textContent).toContain("小红书还没有数据");
     expect(el.textContent).toContain("去设置打开自动回流 →");
     expect(localStorage.getItem("autocrew.data.platform")).toBe("xiaohongshu");
+  });
+
+  it("同一条视频切到别的平台：补后台数的预填跟着那个平台走，不沿用上一个平台的播放", async () => {
+    const xhs = work("xhs@hang", "xiaohongshu", hang.publishedAt!, [snap("2026-10-25", 777)]);
+    replies = [{ ok: true, data: page([row("r1", hang.title, [hang, xhs], ["douyin", "xiaohongshu"])]) }];
+    await mount();
+    const viewsInput = async () => {
+      const b = [...[...el.querySelectorAll("tr")].find((r) => r.textContent?.includes(hang.title))!.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent === "补后台数")!;
+      await act(async () => { b.click(); });
+      return [...el.querySelectorAll<HTMLInputElement>("[role=dialog] input")][1].value;
+    };
+    expect(await viewsInput()).toBe(String(hang.snapshots.at(-1)!.metrics.views));
+    await click("小红书");
+    expect(await viewsInput()).toBe("777");
   });
 
   it("回流停了：顶部一行写停在哪天、几天没更新；表里写停在 D+N", async () => {

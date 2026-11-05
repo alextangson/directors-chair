@@ -228,7 +228,9 @@ export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[
   };
 
   // ↓ / ↑ 切换；回车 = 主按钮（只对单件的行）；Esc 关面板。输入框里不接管
+  // 藏起来的管线（paused）完全不接键盘：否则在别的页面按回车会替创始人拍板一件看不见的事
   useEffect(() => {
+    if (props.paused) return;
     const onKey = (e: KeyboardEvent) => {
       // 焦点在任何可操作的控件上（按钮、链接、输入框、选项、版本切换…）时不接管：回车应该按那个控件自己（整分支审 P1）
       const t = e.target as HTMLElement | null;

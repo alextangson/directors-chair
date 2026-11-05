@@ -155,6 +155,14 @@ describe("J.60 跨行去重", () => {
     const r = { ...row("s", "三星禁了三年", []), day: "2026-11-02", publishedOn: ["douyin", "bilibili"], platformDays: { douyin: "2026-11-05", bilibili: "2026-11-02" } };
     expect(platformEntries([r], "douyin")[0].day).toBe("2026-11-05");
   });
+  it("作品自己没有发布日、靠发布记录兜底时，兜底日带进作品：读数、平时、分组都算得到", () => {
+    const bare = { ...work("douyin@nodate", "douyin", "2026-10-20T02:00:00Z", [snap("2026-10-23", 3000), snap("2026-10-27", 6000)]), publishedAt: null, day: null };
+    const r = { ...row("c:x", "没有发布时间的作品", [bare]), day: null, publishedOn: ["douyin"], platformDays: { douyin: "2026-10-20" } };
+    const e = platformEntries([r], "douyin")[0];
+    expect(e.day).toBe("2026-10-20");
+    expect(readAt(e.work!, 7)?.metrics.views).toBe(6000);
+    expect(recentWorks([r], "douyin").works).toHaveLength(1);
+  });
 });
 
 describe("K.66 最近 10 条", () => {

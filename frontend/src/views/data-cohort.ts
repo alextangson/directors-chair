@@ -66,9 +66,12 @@ export interface Entry { row: DataRow; work: Work | null; day: string | null }
  */
 export function platformEntries(rows: DataRow[], platform: string): Entry[] {
   const all = rows.flatMap((row): Entry[] => {
-    const work = mainWork(row, platform);
-    if (!work && !row.publishedOn.includes(platform)) return [];
-    return [{ row, work, day: (work && pubDay(work)) ?? row.platformDays?.[platform] ?? row.day }];
+    const found = mainWork(row, platform);
+    if (!found && !row.publishedOn.includes(platform)) return [];
+    const day = (found && pubDay(found)) ?? row.platformDays?.[platform] ?? row.day;
+    // 作品自己没有发布日、只能靠发布记录兜底时，把兜底日带进作品，龄期 / 平时 / 分组才算得到它
+    const work = found && !pubDay(found) && day ? { ...found, day } : found;
+    return [{ row, work, day }];
   });
   return all.filter((e, i) => !e.work || !all.some((o, j) => {
     if (j === i || !o.work || !sameVideo(e.work!, o.work)) return false;

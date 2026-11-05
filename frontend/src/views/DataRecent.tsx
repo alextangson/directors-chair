@@ -63,7 +63,7 @@ function ItemRow({ item, signals, data, onChanged, openEditor }: RowProps) {
             <div>
               {cid ? <button className="dv-open" onClick={(e) => { e.stopPropagation(); openEditor(cid); }}>{row.title}</button> : <div>{row.title}</div>}
               <small>{dayLabel(item.day)}</small>
-              {work && <div className="dv-tools"><PillarTag work={work} manual={data.manual} onChanged={onChanged} /><ManualEditor work={work} manual={data.manual} onChanged={onChanged} /></div>}
+              {work && <div className="dv-tools"><PillarTag key={`p:${work.key}`} work={work} manual={data.manual} onChanged={onChanged} /><ManualEditor key={`m:${work.key}`} work={work} manual={data.manual} onChanged={onChanged} /></div>}
             </div>
           </div>
         </td>
