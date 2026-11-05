@@ -4,6 +4,7 @@ import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { saveContent } from "../../storage/local-store.js";
 import { appendOutcomes } from "../flywheel/outcome-store.js";
+import { shanghaiDate } from "../flywheel/outcome-schema.js";
 import { commitPrediction } from "./commit.js";
 import { readLedger } from "./ledger.js";
 import { calibrationPool, readPredictions } from "./pool.js";
@@ -22,7 +23,8 @@ let dir: string;
 beforeEach(async () => { dir = await fs.mkdtemp(path.join(os.tmpdir(), "calib-rec-")); resetReconcileMemory(); });
 
 const pubOf = (c: { publishedAt?: string | null }) => Date.parse(c.publishedAt as string);
-const dayStr = (pub: number, n: number) => new Date(pub + n * DAY).toISOString().slice(0, 10);
+// 数据日期按北京日历日（与 ageInDays 同口径），不取 UTC 日期
+const dayStr = (pub: number, n: number) => shanghaiDate(new Date(pub + n * DAY).toISOString());
 async function outcome(contentId: string, pub: number, day: number, metrics: Record<string, number>, platform = "douyin", reasons: string[] = []) {
   await appendOutcomes([{ contentId, platform, platformTitle: "t", publishedAt: new Date(pub).toISOString(), metricDate: dayStr(pub, day), metrics,
     source: "auto", recordedAt: "", needsReview: reasons.length > 0, reviewReasons: reasons }], dir);

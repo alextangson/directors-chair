@@ -4,6 +4,7 @@ import path from "node:path";
 import { getConfigDir } from "../../storage/storage-roots.js";
 import { saveContent } from "../../storage/local-store.js";
 import { appendOutcomes } from "../flywheel/outcome-store.js";
+import { shanghaiDate } from "../flywheel/outcome-schema.js";
 import { commitPrediction } from "./commit.js";
 import { blindStep, bucketsFor } from "./predict.js";
 import { ALL_DIMS } from "./rubric.js";
@@ -38,7 +39,8 @@ export async function predictPublished(d: string, views: number | null, title = 
   body.prediction.center = Math.floor((scheme.buckets[1].min + (scheme.buckets[1].max as number)) / 2);
   const p = await commitPrediction({ blind_run_id: b.blind_run_id, seen_data: false, ...body }, d);
   if (views !== null) {
-    await appendOutcomes([{ contentId: c.id, platform: "douyin", platformTitle: title, publishedAt: published.toISOString(), metricDate: new Date(published.getTime() + 3 * DAY).toISOString().slice(0, 10), metrics: { views, likes: 3 }, source: "auto", recordedAt: "", needsReview: false, reviewReasons: [] }], d);
+    // 数据日期是北京日历日（与 ageInDays 同口径）；取 UTC 日期会在北京 0–8 点把 T+3 读数算成 D+2
+    await appendOutcomes([{ contentId: c.id, platform: "douyin", platformTitle: title, publishedAt: published.toISOString(), metricDate: shanghaiDate(new Date(published.getTime() + 3 * DAY).toISOString()), metrics: { views, likes: 3 }, source: "auto", recordedAt: "", needsReview: false, reviewReasons: [] }], d);
   }
   return { c, p, later: new Date(Date.now() + 3 * DAY) };
 }
