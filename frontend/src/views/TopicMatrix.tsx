@@ -41,7 +41,7 @@ function reviewBadge(review: Content["review"]): string | null {
 
 
 /** 主题页的读取：主题 + 稿件 + 账号平台；深链首次加载期间保留，不存在就明说 */
-export function TopicPage(props: { atomKey: string; back: () => void; openEditor: (id: string) => void }) {
+export function TopicPage(props: { atomKey: string; back: () => void; backLabel?: string; openEditor: (id: string) => void }) {
   const [topics, setTopics] = useState<Topic[]>([]);
   const [contents, setContents] = useState<Content[]>([]);
   const [seats, setSeats] = useState<string[]>(["wechat_mp"]);
@@ -60,17 +60,18 @@ export function TopicPage(props: { atomKey: string; back: () => void; openEditor
   useEffect(() => { void load(); }, [load]);
   const atom = groupAtoms(topics, contents).find((a) => a.key === props.atomKey);
   if (!loaded || loadError || !atom) return <div className="topic-load-state">
-    <button onClick={props.back}>← 看板</button>
+    <button onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button>
     <p role={loadError ? "alert" : undefined}>{!loaded ? "正在加载主题…" : loadError ?? "这个主题不存在，或已移入回收站。"}</p>
     {loaded && <button onClick={() => void load()}>重新加载</button>}
   </div>;
-  return <Matrix key={atom.key} atom={atom} seats={seats} back={props.back} openEditor={props.openEditor} send={send} reload={load} />;
+  return <Matrix key={atom.key} atom={atom} seats={seats} back={props.back} {...(props.backLabel ? { backLabel: props.backLabel } : {})} openEditor={props.openEditor} send={send} reload={load} />;
 }
 
 function Matrix(props: {
   atom: Atom;
   seats: string[];
   back: () => void;
+  backLabel?: string;
   openEditor: (id: string) => void;
   send: (msg: ChatMessageInput) => Promise<{ ok: boolean; error?: string; actionId?: string }>;
   reload: () => Promise<void>;
@@ -171,7 +172,7 @@ function Matrix(props: {
   return (
     <div className="topic-workspace">
       <div className="topic-page-heading">
-        <button className="topic-back" onClick={props.back}>← 看板</button>
+        <button className="topic-back" onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button>
         <div className="topic-heading-line"><h1>{title}</h1>{t && <button onClick={() => void renameTopic()}>编辑主题</button>}</div>
         <p>{platformGroups.length} 个平台 · {atom.members.length} 篇稿件<span>{hasTheme ? "围绕同一个主题，为每个平台写适合它的内容。" : "这是一篇独立稿，尚未关联主题。"}</span></p>
       </div>

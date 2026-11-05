@@ -91,7 +91,7 @@ function TitleInput(props: { value: string; onChange: (value: string) => void })
   );
 }
 
-export function Editor(props: { id: string; back: () => void; panel?: EditorPanel; context?: ReactNode }) {
+export function Editor(props: { id: string; back: () => void; backLabel?: string; panel?: EditorPanel; context?: ReactNode }) {
   const [editor, setEditor] = useState(emptyEditorState);
   const currentEditor = useRef(editor);
   const { content: c, draft: { title, body }, remoteChanged } = editor;
@@ -288,11 +288,11 @@ export function Editor(props: { id: string; back: () => void; panel?: EditorPane
   if (!c) return loadError ? (
     <div className="pad">
       <p role="alert">{loadError}</p>
-      <div className="row-actions"><button onClick={props.back}>← 返回看板</button><button onClick={() => void load()}>重试</button></div>
+      <div className="row-actions"><button onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button><button onClick={() => void load()}>重试</button></div>
     </div>
   ) : <p className="muted pad">加载稿件…</p>;
   if ((c as { deletedAt?: string | null }).deletedAt) return (
-    <div className="pad"><p role="status">这条稿已经移入回收站（可以在看板的回收站里恢复）。</p><div className="row-actions"><button onClick={props.back}>← 返回看板</button></div></div>
+    <div className="pad"><p role="status">这条稿已经移入回收站（可以在看板的回收站里恢复）。</p><div className="row-actions"><button onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button></div></div>
   );
 
   const saveMutation = async (channel: string, payload: Record<string, unknown>, submitted: Partial<EditorDraft>): Promise<InvokeResult | null> => {
@@ -471,7 +471,7 @@ export function Editor(props: { id: string; back: () => void; panel?: EditorPane
   const stageBar = (
     <div className="ed-topbar ed-workspace-header">
       <div className="ed-header-context">
-        <button className="ed-quiet-button ed-back-button" onClick={props.back}>← 管线看板</button>
+        <button className="ed-quiet-button ed-back-button" onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button>
         <div className="ed-current-draft">
           <strong>{platformLabel(c.platform)}</strong>
           <span className="ed-status-label">{derivedStage ?? VARIANT_STATUS[c.status] ?? c.status}</span>
@@ -514,13 +514,13 @@ export function Editor(props: { id: string; back: () => void; panel?: EditorPane
   // 视频剪辑看板（剪辑中 / 视频封面）：顶栏只剩一行「← 看板 · 标题 · 平台」；
   // 写作阶段的主题行、推进下拉都不放——剪辑阶段只能经 Codex 登记离开
   // 历史作品记录：只读页（标题 / 日期 / 存档原稿），不给任何编辑、推进、发布入口
-  if (c.source === "imported_history") return <HistoryRecordView content={c} back={props.back} />;
+  if (c.source === "imported_history") return <HistoryRecordView content={c} back={props.back} {...(props.backLabel ? { backLabel: props.backLabel } : {})} />;
 
   if (workspace === "editing" || (workspace === "cover" && isVideo)) {
     return frame(
       <div className="editor editor-workspace">
         <div className="ed-topbar ed-workspace-header pb-header">
-          <button className="ed-quiet-button ed-back-button" onClick={props.back}>← 看板</button>
+          <button className="ed-quiet-button ed-back-button" onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button>
           <strong className="pb-header-title">{c.title || "无标题"}</strong>
           <span className="muted">{platformLabel(c.platform)}</span>
           <span className="ed-stage-slot" ref={setStageSlot} />

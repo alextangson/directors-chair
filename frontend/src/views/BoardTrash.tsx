@@ -24,7 +24,7 @@ export function BoardTrash(props: { back: () => void }) {
   };
   return <div className="board-trash">
     <div className="board-bar">
-      <button onClick={props.back}>← 看板</button>
+      <button onClick={props.back}>← 内容管线</button>
       <span className="serif board-title">回收站</span>
     </div>
     {error && <p className="acard-err" role="alert">{error} <button onClick={() => void load()}>重试</button></p>}

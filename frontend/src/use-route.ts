@@ -20,7 +20,8 @@ export function useAppRoute() {
 
   const navigate = useCallback((next: Route) => {
     if (window.location.hash !== routeHash(next)) {
-      window.history.pushState(null, "", routeUrl(next, window.location));
+      // 记下来处：返回按钮据此决定退一格历史还是去兜底页（back-nav.ts）
+      window.history.pushState({ ac: 1, from: window.location.hash || "#/" }, "", routeUrl(next, window.location));
     }
     setRoute((current) => routeHash(current) === routeHash(next) ? current : next);
   }, []);

@@ -63,7 +63,7 @@ export const HIDDEN_POLL_MS = 30_000;
 
 /** variant="home"：首页「要你做的」的紧凑列表（动词 · 标题 · 一行说明 · →），点开仍是同一个面板、同一套动作 */
 /** variant="panel"：不画列表，只给面板和提示（内容管线页用：卡上的「认英文稿 →」用 openInboxItem 打开同一个面板）；onItems 把读到的列表交出去 */
-export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[]; hiddenPollMs?: number; variant?: "home" | "panel"; onItems?: (items: InboxItem[]) => void }) {
+export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[]; hiddenPollMs?: number; variant?: "home" | "panel"; paused?: boolean; onItems?: (items: InboxItem[]) => void }) {
   const [items, setItems] = useState<InboxItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   /** 上一次读成功的时间：读失败时列表停在那一刻，列表头写明（整分支审 3 P2） */
@@ -97,6 +97,7 @@ export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[
   }, []);
   useEffect(() => {
     live.current = true;
+    if (props.paused) return () => { live.current = false; ++request.current; };
     void reload();
     let last = Date.now();
     const hiddenMs = props.hiddenPollMs ?? HIDDEN_POLL_MS;
@@ -106,7 +107,7 @@ export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[
       void reload();
     }, Math.min(POLL_MS, hiddenMs));
     return () => { clearInterval(t); live.current = false; ++request.current; };
-  }, [reload, props.hiddenPollMs]);
+  }, [reload, props.hiddenPollMs, props.paused]);
   useEffect(() => {
     if (previousFocus.current === props.focusContent) return;
     previousFocus.current = props.focusContent;
@@ -127,6 +128,7 @@ export function ReviewInbox(props: { focusContent?: string; focusTypes?: string[
   const notify = useInboxNotify(items, (id) => { setCollapsed(false); open(rowOfItem(id)); }, rows.length, stale);
   // 卡片 / 工作台的「去『等你拍板』处理」：打开这条稿的那件事
   useEffect(() => {
+    if (props.paused) return; // 藏起来的管线不抢首页的「去处理」
     const on = (e: Event) => {
       const d = (e as CustomEvent<InboxOpenDetail>).detail;
       includeDrafts.current = true;
