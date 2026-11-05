@@ -111,6 +111,16 @@ describe("J.64 回流停了", () => {
     expect(s).toMatchObject([{ platform: "douyin", lastDay: "2026-11-02", days: 4 }]);
     expect(staleText(s)).toMatch(/^抖音数据停在 11-02，已经 4 天没更新：/);
   });
+  it("原因自带句号时不叠标点（真机 11-06 出过「回来。；」「回来。。」）", () => {
+    const why = "登录态过期——在 ego lite 里登录抖音后台，之后数据继续自己回来。";
+    const s = [
+      { platform: "douyin", lastDay: "2026-11-02", days: 4, reason: why },
+      { platform: "wechat_video", lastDay: "2026-10-29", days: 8, reason: why.replace("抖音", "视频号") },
+    ];
+    const t = staleText(s as Parameters<typeof staleText>[0]);
+    expect(t).not.toMatch(/。；|。。/);
+    expect(t).toBe("抖音数据停在 11-02，已经 4 天没更新：登录态过期——在 ego lite 里登录抖音后台，之后数据继续自己回来；视频号数据停在 10-29，已经 8 天没更新：登录态过期——在 ego lite 里登录视频号后台，之后数据继续自己回来。下面的数字都截至停的那天。");
+  });
   it("不看回流状态：状态正常 / 读不出来也算停了；回流没开写「自动回流没开」；昨天还有数据不算", () => {
     expect(stalePlatforms(rows(), [pullRow("douyin", "ok")], NOV6)).toMatchObject([{ days: 4, reason: null }]);
     expect(staleText(stalePlatforms(rows(), null, NOV6))).toBe("抖音数据停在 11-02，已经 4 天没更新。下面的数字都截至停的那天。");

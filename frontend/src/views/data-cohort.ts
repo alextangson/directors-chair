@@ -232,7 +232,9 @@ export function stalePlatforms(rows: DataRow[], pull: PullPlatformStatus[] | nul
 }
 
 export function staleText(list: Stale[]): string {
-  return list.map((s) => `${platformLabel(s.platform)}数据停在 ${s.lastDay.slice(5)}，已经 ${s.days} 天没更新${s.reason ? `：${s.reason}` : ""}`).join("；") + "。下面的数字都截至停的那天。";
+  // 回流状态的原因自带句末标点（「…自己回来。」），先去掉再接「；」「。」，免得出现「。；」「。。」
+  const reason = (r: string | null | undefined) => (r ? `：${r.replace(/[。；;.!！\s]+$/u, "")}` : "");
+  return list.map((s) => `${platformLabel(s.platform)}数据停在 ${s.lastDay.slice(5)}，已经 ${s.days} 天没更新${reason(s.reason)}`).join("；") + "。下面的数字都截至停的那天。";
 }
 
 // ── 最近 10 条（§K.66）────────────────────────────────────────────────────
