@@ -112,12 +112,17 @@
 /* 第四批 §Q.95–96：一排平台小标 + 状态点（颜色同 .pl-legend），悬停 / 聚焦看原来那一行字 */
 .pl-frac.hot { color: var(--hot); font-weight: 500; }
 .pl-frac.check { color: var(--pl-amber); font-weight: 500; }
-.pl-dests { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
-.pl-dest { position: relative; width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--line, #E2DFD5); display: grid; place-items: center; color: var(--pl-text-2); outline-offset: 2px; }
-.pl-dest .g { width: 12px; height: 12px; }
-.pl-dest::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--card); background: var(--ink); box-sizing: border-box; }
+.pl-dests { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.pl-dest { position: relative; width: 20px; height: 20px; border-radius: 5px; flex: none; border: 1px solid var(--line, #E2DFD5); display: grid; place-items: center; color: var(--pl-text-2); outline-offset: 2px; }
+.pl-dest .g { width: 11px; height: 11px; }
+.pl-dest::after { content: ""; position: absolute; right: -3px; bottom: -3px; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--card); background: var(--ink); box-sizing: border-box; }
 .pl-dest.sched::after { background: var(--pl-sched); } .pl-dest.check::after { background: var(--pl-amber); } .pl-dest.wip::after { background: var(--pl-wip); }
 .pl-dest.hot::after { background: var(--hot); } .pl-dest.none::after { background: var(--card); box-shadow: inset 0 0 0 1.5px #C9C5B9; }
 .pl-dest::before { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: 240px; padding: 6px 8px; border-radius: 6px;
   background: var(--ink); color: var(--card); font-size: var(--fs-xs); line-height: 16px; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms; }
 .pl-dest:hover::before, .pl-dest:focus-visible::before { opacity: 1; visibility: visible; }
+/* 选题列「今天只找到 N 条」：原因（含内部工具名）收进 ⓘ，悬停 / 聚焦看 */
+.pl-short .pl-tip { position: relative; display: inline-flex; align-items: center; cursor: help; outline-offset: 2px; }
+.pl-short .pl-tip::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: 240px; padding: 6px 8px; border-radius: 6px;
+  background: var(--ink); color: var(--card); font-size: var(--fs-xs); line-height: 16px; white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms; }
+.pl-short .pl-tip:hover::after, .pl-short .pl-tip:focus-visible::after { opacity: 1; visibility: visible; }

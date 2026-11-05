@@ -54,10 +54,19 @@ export function sameDayBaseline(rows: DataRow[], self: DataRow, platform: string
   return vals.length >= MIN_SAMPLES ? median(vals) : null;
 }
 
-/** 首页那条：最近发出、发了这三个平台之一的那一行（数据还没回来也算，页面写「数据还没回来」） */
-export function latestRow(rows: DataRow[]): DataRow | null {
-  const on = (r: DataRow) => LATEST_PLATFORMS.some((p) => r.publishedOn.includes(p) || r.works.some((w) => w.platform === p));
-  return [...rows.filter((r) => r.day && on(r))].sort((a, b) => b.day!.localeCompare(a.day!) || a.id.localeCompare(b.id))[0] ?? null;
+/** 每一行在这三个平台里最早的发布日（作品日 → 发布记录 → 行日期，同 platformEntries）；B站等别的平台的日期不算 */
+export function ownDays(rows: DataRow[]): Map<string, string> {
+  const out = new Map<string, string>();
+  for (const p of LATEST_PLATFORMS) for (const e of platformEntries(rows, p)) {
+    const prev = out.get(e.row.id);
+    if (e.day && (!prev || e.day < prev)) out.set(e.row.id, e.day);
+  }
+  return out;
+}
+
+/** 首页那条：这三个平台里最近发出的那一行（数据还没回来也算，页面写「数据还没回来」） */
+export function latestRow(rows: DataRow[], own: Map<string, string> = ownDays(rows)): DataRow | null {
+  return [...rows.filter((r) => own.has(r.id))].sort((a, b) => own.get(b.id)!.localeCompare(own.get(a.id)!) || a.id.localeCompare(b.id))[0] ?? null;
 }
 
 function lineOf(rows: DataRow[], row: DataRow, platform: string, today: string, stale: boolean): PerfLine | null {
@@ -80,11 +89,12 @@ function lineOf(rows: DataRow[], row: DataRow, platform: string, today: string, 
 
 export function latestOf(data: DataPageData | null, now: number, pull: PullPlatformStatus[] | null = null): Latest | null {
   if (!data) return null;
-  const row = latestRow(data.rows);
+  const own = ownDays(data.rows);
+  const row = latestRow(data.rows, own);
   if (!row) return null;
+  const day = own.get(row.id)!;
   const today = shanghaiDate(now);
   const stale = new Set(stalePlatforms(data.rows, pull, now).map((s) => s.platform));
   const lines = LATEST_PLATFORMS.flatMap((p) => { const l = lineOf(data.rows, row, p, today, stale.has(p)); return l ? [l] : []; });
-  const age = row.day ? Math.max(0, days(today, row.day)) : null;
-  return { rowId: row.id, contentId: row.contentId, title: row.contentTitle ?? row.title, day: row.day, age, lines };
+  return { rowId: row.id, contentId: row.contentId, title: row.contentTitle ?? row.title, day, age: Math.max(0, days(today, day)), lines };
 }

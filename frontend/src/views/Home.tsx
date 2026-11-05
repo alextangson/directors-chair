@@ -143,8 +143,8 @@ function AccountNumbersView({ account }: { account: AccountTileData | { error: s
   if (a.kind === "none") return <><Fans n={null} /><div className="delta">{a.text}</div></>;
   return <>
     <Fans n={a.followers} />
-    <div className={`delta ${a.deltaTone}`}><Tip tip={a.viewsText}>{a.deltaText}</Tip></div>
-    {a.staleText && <div className="y stale">{a.staleText}</div>}
+    <div className={`delta ${a.deltaTone}`}><Tip tip={[a.viewsText, a.failText].filter(Boolean).join("；")}>{a.deltaText}</Tip></div>
+    {a.staleText && <div className="y stale">{a.failText ? <Tip tip={a.failText}>{a.staleText}</Tip> : a.staleText}</div>}
   </>;
 }
 
@@ -213,8 +213,8 @@ function LatestSection(p: { latest: Latest | null; error: string | null; loading
 
 function PerfRow({ line }: { line: PerfLine }) {
   const name = <div className="p-name"><PGlyph id={line.platform} />{platformLabel(line.platform)}</div>;
-  if (line.kind === "pending") return <div className="perf">{name}<div className="perf-top"><Icon name="cloudOff" size={14} /><span className="ratio-flat">数据还没回来</span></div></div>;
-  if (line.kind === "stopped") return <div className="perf">{name}<div className="perf-top">
+  if (line.kind === "pending") return <div className="perf thin">{name}<div className="perf-top"><Icon name="cloudOff" size={14} /><span className="ratio-flat">数据还没回来</span></div></div>;
+  if (line.kind === "stopped") return <div className="perf thin">{name}<div className="perf-top">
     {line.views !== null && <><span className="perf-n" title={fmtExact(line.views)}>{fmtCompact(line.views)}</span><span className="perf-unit">播放</span></>}
     <Icon name="pause" size={14} /><span className="ratio-low">停在 D+{line.age}</span></div></div>;
   const v = line.verdict;

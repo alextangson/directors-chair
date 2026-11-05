@@ -48,4 +48,10 @@ describe("刚发那条：同龄口径", () => {
     const l = latestOf(data([peers[0], fresh]), Date.parse("2026-11-05T06:00:00.000Z"))!;
     expect(l.lines[0]).toMatchObject({ kind: "data", age: 7, views: 7000, baseline: null, verdict: { tone: "none" } });
   });
+  it("发出日期只看这三个平台：B站 11-02、抖音 11-05 → 写 11-05、第 0 天", () => {
+    const r = row({ id: "n", day: "2026-11-02", platformDays: { douyin: "2026-11-05", bilibili: "2026-11-02" }, publishedOn: ["douyin", "bilibili"], works: [work("bilibili", "2026-11-02", [0, 30])] });
+    const l = latestOf(data([...peers, r]), Date.parse("2026-11-05T06:00:00.000Z"))!;
+    expect(l).toMatchObject({ day: "2026-11-05", age: 0 });
+    expect(l.lines).toEqual([{ platform: "douyin", kind: "pending" }]);
+  });
 });

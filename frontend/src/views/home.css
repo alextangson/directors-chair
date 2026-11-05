@@ -123,3 +123,9 @@
   white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms; }
 .hm .hm-tip:hover::after, .hm .hm-tip:focus-visible::after { opacity: 1; visibility: visible; }
 .hm .sec-h .hm-tip.r::after { left: auto; right: 0; }
+/* 没数 / 停了的一行：图标、平台名、状态落在同一条线上 */
+.hm .perf.thin { align-items: center; }
+.hm .perf.thin .p-name { padding-top: 0; align-self: center; }
+.hm .perf.thin .perf-top { align-items: center; gap: 8px; min-height: 36px; }
+.hm .perf.thin .perf-top > span[class^="ratio"] { margin-left: 0; }
+.hm .perf.thin .perf-unit { margin-left: 0; margin-right: 8px; }

@@ -60,20 +60,27 @@ export interface AccountTileData {
 
 export type AccountNumbers =
   | { kind: "none"; text: string }
-  | { kind: "data"; followers: number | null; deltaText: string; deltaTone: "up" | "down" | "flat" | "none"; viewsText: string; staleText: string | null; series: number[] };
+  | { kind: "data"; followers: number | null; deltaText: string; deltaTone: "up" | "down" | "flat" | "none"; viewsText: string; staleText: string | null; failText: string | null; series: number[] };
 
 const fmtN = (n: number): string => n.toLocaleString("zh-CN");
 /** 北京时间的昨天 YYYY-MM-DD */
 export const beijingYesterday = (now: number): string => new Date(now + 8 * HOUR_MS - 86_400_000).toISOString().slice(0, 10);
 const HOUR_MS = 3_600_000;
 
+/** 回流错误码 → 人话（§N.79：不给创始人看原始错误码）；认不出的只说没抓成 */
+export function failWords(code: string): string {
+  if (code === "same_as_work_pull") return "作品数据也没抓成，账号数跟着停了";
+  if (code === "needs_login" || code === "envelope:8") return "登录过期，账号数据没抓成";
+  return "账号数据没抓成";
+}
+
 /** 一格账号数：没快照就说为什么没有；有就给粉丝、较昨天、那天的播放/阅读；不是昨天的数写明截至哪天 */
 export function accountNumbers(acct: AccountTileData | { error: string } | null | undefined, now: number): AccountNumbers {
   if (acct === null || acct === undefined) return { kind: "none", text: "还不能抓账号数据" };
   if ("error" in acct) return { kind: "none", text: acct.error };
   const h = acct.health;
-  const failed = h && h.lastStatus !== "ok" && h.lastStatus !== "never" ? `账号数据没抓成（${h.lastErrorCode ?? h.lastStatus}）`
-    : h?.lastStatus === "ok" && h.lastErrorCode?.startsWith("partial:") ? `这次只抓到一部分（${h.lastErrorCode.slice(8)}），缺的数先空着` : null;
+  const failed = h && h.lastStatus !== "ok" && h.lastStatus !== "never" ? failWords(h.lastErrorCode ?? h.lastStatus)
+    : h?.lastStatus === "ok" && h.lastErrorCode?.startsWith("partial:") ? "这次只抓到一部分，缺的数先空着" : null;
   const l = acct.latest;
   if (!l) return { kind: "none", text: failed ?? "还没有账号数据，下次回流后出现" };
   const d = acct.followersDelta;
@@ -83,8 +90,8 @@ export function accountNumbers(acct: AccountTileData | { error: string } | null 
   const when = l.metricDate === yest ? "昨天" : l.metricDate.slice(5);
   const unit = l.viewsKind === "reads" ? "阅读" : "播放";
   const viewsText = l.views === null ? `${when}${unit}没拿到` : `${when}${unit} ${fmtN(l.views)}`;
-  const staleText = l.metricDate < yest ? `数据截至 ${l.metricDate.slice(5)}${failed ? `；${failed}` : ""}` : failed;
-  return { kind: "data", followers: l.followers, deltaText, deltaTone, viewsText, staleText, series: acct.series.length >= 2 ? acct.series.map((x) => x.views) : [] };
+  const staleText = l.metricDate < yest ? `数据截至 ${l.metricDate.slice(5)}` : null;
+  return { kind: "data", followers: l.followers, deltaText, deltaTone, viewsText, staleText, failText: failed, series: acct.series.length >= 2 ? acct.series.map((x) => x.views) : [] };
 }
 
 /** 小折线的点（viewBox 120×32，上下各留 4） */
