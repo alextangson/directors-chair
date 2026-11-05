@@ -92,3 +92,19 @@ describe("K.68 / L 新定位验收", () => {
     expect(s.newWorks).toHaveLength(0);
   });
 });
+
+describe("L.71 / L.73 弹层输入", async () => {
+  const { manualPayload, leadsPayload } = await import("./data-position");
+  it("留空 = 不改；类型和范围不对给原因", () => {
+    expect(manualPayload({ follows: "30", views: "", age31: "59.4%" })).toEqual({ ok: true, data: { follows: 30, age31: 59.4 } });
+    expect(manualPayload({ follows: "", views: "", age31: "" })).toMatchObject({ ok: false });
+    expect(manualPayload({ follows: "-1", views: "", age31: "" })).toMatchObject({ ok: false, error: expect.stringMatching(/涨粉/) });
+    expect(manualPayload({ follows: "", views: "0", age31: "" })).toMatchObject({ ok: false, error: expect.stringMatching(/播放/) });
+    expect(manualPayload({ follows: "", views: "", age31: "55.55" })).toMatchObject({ ok: false });
+    expect(manualPayload({ follows: "", views: "", age31: "100.1" })).toMatchObject({ ok: false });
+  });
+  it("线索：空当 0，超 999 拒", () => {
+    expect(leadsPayload("2", "")).toEqual({ ok: true, data: { company: 2, coop: 0 } });
+    expect(leadsPayload("1000", "1")).toMatchObject({ ok: false });
+  });
+});

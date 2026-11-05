@@ -88,3 +88,29 @@ export function positionAnswer(s: PositionStats): Part[] {
   if (!s.leads.weeks) parts.push({ text: "，" }, { text: "线索还没开始记", hot: true });
   return parts;
 }
+
+// ── 手填弹层的输入（§L.71、§L.73）：留空 = 不改；前端先挡一遍，服务端还会再校验 ─────────────
+
+export type ManualInput = { follows: string; views: string; age31: string };
+export type ManualPayload = { follows?: number; views?: number; age31?: number };
+
+const intOf = (s: string): number | null => (/^\d+$/.test(s.trim()) ? Number(s.trim()) : null);
+
+export function manualPayload(i: ManualInput): { ok: true; data: ManualPayload } | { ok: false; error: string } {
+  const data: ManualPayload = {};
+  if (i.follows.trim()) { const v = intOf(i.follows); if (v === null) return { ok: false, error: "涨粉要填 0 或正整数" }; data.follows = v; }
+  if (i.views.trim()) { const v = intOf(i.views); if (!v) return { ok: false, error: "当时播放要填大于 0 的整数" }; data.views = v; }
+  if (i.age31.trim()) {
+    const t = i.age31.trim().replace(/%$/, "");
+    if (!/^\d{1,3}(\.\d)?$/.test(t) || Number(t) > 100) return { ok: false, error: "31 岁+ 要填 0–100，最多一位小数" };
+    data.age31 = Number(t);
+  }
+  if (!Object.keys(data).length) return { ok: false, error: "三个框都空着，没有要存的" };
+  return { ok: true, data };
+}
+
+export function leadsPayload(company: string, coop: string): { ok: true; data: { company: number; coop: number } } | { ok: false; error: string } {
+  const a = intOf(company || "0"), b = intOf(coop || "0");
+  if (a === null || a > 999 || b === null || b > 999) return { ok: false, error: "两个框都要填 0–999 的整数" };
+  return { ok: true, data: { company: a, coop: b } };
+}

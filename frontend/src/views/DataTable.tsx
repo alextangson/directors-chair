@@ -111,7 +111,7 @@ function RowActions(props: { row: DataRow; prev: DataRow | null; contents: Table
   );
 }
 
-function Snapshots({ row }: { row: DataRow }) {
+export function Snapshots({ row }: { row: DataRow }) {
   if (!row.works.length) return <p className="muted">发了，但还没有任何平台数据回来。</p>;
   return (
     <div className="data-snaps">

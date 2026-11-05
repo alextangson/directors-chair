@@ -5,7 +5,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { invoke, subscribeEvents } from "../transport";
 import { platformLabel } from "../lib";
-import { Card } from "../components/Card";
+import { Fold } from "./DataQCard";
 import { fmtViews } from "./data-lib";
 import {
   EMPTY_LEDGER_TEXT, actualText, countsText, distributionText, hitRateText, isBadStatus, recordLine, statusText, summaryProblems,
@@ -78,16 +78,22 @@ function Row({ row }: { row: LedgerRow }) {
   );
 }
 
+function ledgerSummary(ledger: Ledger | null, err: string | null): string {
+  if (err) return "预测账本 · 读不出来";
+  if (!ledger) return "预测账本 · 载入中…";
+  return ledger.rows.length ? `预测账本 · ${ledger.rows.length} 条预测，已对账 ${ledger.summary.samples} 条` : "预测账本 · 还没有预测";
+}
+
+/** 底部折叠（§K.69） */
 export function LedgerCard() {
   const { ledger, err } = useLedger();
   return (
-    <Card className="data-ledger">
-      <div className="dq-q">预测账本 · 盲预测和实际对得上吗（只读）</div>
+    <Fold summary={ledgerSummary(ledger, err)} className="data-ledger">
+      <div className="dq-q">盲预测和实际对得上吗（只读）</div>
       {err && <p className="data-err">账本读不出来：{err}</p>}
-      {!err && !ledger && <p className="muted">载入中…</p>}
       {ledger && <Summary s={ledger.summary} />}
       {ledger && !ledger.rows.length && <p className="muted data-empty">{EMPTY_LEDGER_TEXT}</p>}
       {ledger && ledger.rows.length > 0 && <ul className="lg-list">{ledger.rows.map((r) => <Row key={r.id} row={r} />)}</ul>}
-    </Card>
+    </Fold>
   );
 }

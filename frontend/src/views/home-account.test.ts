@@ -37,7 +37,7 @@ describe("账号格的数（第 4 期账号快照）", () => {
 });
 
 const row = (over: Partial<DataRow>): DataRow => ({ id: "r", contentId: "content-1-a", contentTitle: null, title: "标题", day: "2026-10-20", works: [], publishedOn: [], link: "auto", decisionId: null, ...over });
-const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null });
+const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null, manual: { works: {}, leads: {} } });
 const snapW = (platform: string, pub: string, snaps: Array<[string, number]>) => ({
   key: `${platform}-${pub}`, platform, title: "t", publishedAt: pub, day: pub.slice(0, 10),
   snapshots: snaps.map(([at, views]) => ({ metricDate: at.slice(0, 10), recordedAt: at, source: "auto", metrics: { views } })),
