@@ -236,8 +236,11 @@ export interface DestDot { key: string; platform: string; tone: MeterTone; text:
 export function destDots(card: Pick<ThemeCard, "destinations">): DestDot[] {
   return card.destinations.filter((r) => (r.required || r.content_id) && !(r.skipped && r.state !== "已发")).map((r) => {
     const name = `${destLabel(r.platform)}${r.tag ? ` ${r.tag}` : ""}`;
-    const tone: MeterTone = r.paused ? "wip" : r.review ? "check" : meterTone(r.state);
-    const text = r.paused ? `${name} 等新成片` : r.review ? REVIEW_LABEL[r.review].waiting : `${name} ${r.detail || r.state}`;
+    // 已发 / 已定时 / 待核的行挂着待认的派生稿：状态照旧，等你认另起一句（withPendingReviews 特意保留了这些状态）
+    const kept = r.review && (r.state === "已发" || r.state === "已定时" || r.state === "待核");
+    const tone: MeterTone = r.paused ? "wip" : r.review && !kept ? "check" : meterTone(r.state);
+    const base = r.paused ? `${name} 等新成片` : r.review && !kept ? REVIEW_LABEL[r.review].waiting : `${name} ${r.detail || r.state}`;
+    const text = kept && r.review ? `${base} · ${REVIEW_LABEL[r.review].waiting}` : base;
     return { key: `${r.platform}-${r.content_id ?? "none"}-${r.tag ?? ""}`, platform: r.platform, tone, text };
   });
 }

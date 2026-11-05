@@ -18,6 +18,14 @@ describe("去向状态点", () => {
   });
 });
 
+describe("已发 / 已定时 + 待认派生稿", () => {
+  it("状态点和文字保留发布状态，等你认另起一句；meta 行仍提示稿等你认", () => {
+    const c = card([d("youtube", "已发", { detail: "已发", review: "en_edition" }), d("x", "已定时", { detail: "已定时 11-07", review: "en_edition" })]);
+    expect(destDots(c).map((x) => [x.tone, x.text])).toEqual([["done", "YouTube 已发 · 英文稿等你认"], ["sched", "X 已定时 11-07 · 英文稿等你认"]]);
+    expect(cardMeta(c)).toEqual({ text: "1 篇稿等你认", tone: "check" });
+  });
+});
+
 describe("卡片 meta 行", () => {
   it("有要你处理的写最要紧的一句", () => {
     expect(cardMeta(card(["douyin", "wechat_video", "xiaohongshu", "bilibili"].map((p) => d(p, "待核")).concat(d("x", "没开始"))))).toEqual({ text: "4 个等核对", tone: "check" });

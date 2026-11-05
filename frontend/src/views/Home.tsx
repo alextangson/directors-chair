@@ -143,8 +143,10 @@ function AccountNumbersView({ account }: { account: AccountTileData | { error: s
   if (a.kind === "none") return <><Fans n={null} /><div className="delta">{a.text}</div></>;
   return <>
     <Fans n={a.followers} />
-    <div className={`delta ${a.deltaTone}`}><Tip tip={[a.viewsText, a.failText].filter(Boolean).join("；")}>{a.deltaText}</Tip></div>
-    {a.staleText && <div className="y stale">{a.failText ? <Tip tip={a.failText}>{a.staleText}</Tip> : a.staleText}</div>}
+    <div className={`delta ${a.deltaTone}`}><Tip tip={a.viewsText}>{a.deltaText}</Tip></div>
+    {a.staleText && <div className="y stale">{a.staleText}</div>}
+    {/* §N.80：没抓成要露在外面（短句），原因在悬停 */}
+    {a.failText && <div className="y acct-fail"><Tip tip={a.failText}><Icon name="warn" size={14} />{a.failText.startsWith("这次只抓到") ? "只抓到一部分" : "账号数据没抓成"}</Tip></div>}
   </>;
 }
 

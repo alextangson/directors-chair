@@ -129,3 +129,4 @@
 .hm .perf.thin .perf-top { align-items: center; gap: 8px; min-height: 36px; }
 .hm .perf.thin .perf-top > span[class^="ratio"] { margin-left: 0; }
 .hm .perf.thin .perf-unit { margin-left: 0; margin-right: 8px; }
+.hm .y.acct-fail { color: var(--hot); margin-top: 4px; }

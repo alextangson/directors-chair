@@ -104,4 +104,17 @@ describe("首页刷新与回流提醒", () => {
     await answer(0, ["douyin"]);
     expect(el.querySelector(".login-cell .big")?.textContent).toBe("—粉丝");
   });
+
+  it("作品回流正常、账号数据没抓成：昨天的数照给，外面露一句没抓成，原因在悬停、不露错误码（§N.80）", async () => {
+    const yest = new Date(Date.now() + 8 * 3600_000 - 86_400_000).toISOString().slice(0, 10);
+    const account = { health: { lastStatus: "error", lastSuccessAt: null, lastErrorCode: "same_as_work_pull" }, latest: { metricDate: yest, followers: 1721, newFollowers: null, views: 10, viewsKind: "plays", complete: true }, followersDelta: 0, compare: "ok", series: [] };
+    pullReply = { ok: true, data: { platforms: [{ platform: "douyin", label: "抖音", consoleUrl: "", inFlight: false, enabled: true, lastSuccessAt: "2026-11-05T01:00:00.000Z", lastAttemptAt: null, nextEligibleAt: null, failureCount: 0, lastStatus: "ok", account }] } };
+    await mount();
+    await answer(0, ["douyin"]);
+    const fail = el.querySelector(".acct-fail")!;
+    expect(fail.textContent).toBe("账号数据没抓成");
+    expect(fail.querySelector(".hm-tip")?.getAttribute("data-tip")).toBe("作品数据也没抓成，账号数跟着停了");
+    expect(el.textContent).not.toContain("same_as_work_pull");
+    expect(el.querySelector(".acct .big")?.textContent).toContain("1,721");
+  });
 });
