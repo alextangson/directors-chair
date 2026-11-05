@@ -31,7 +31,7 @@ describe("账号格", () => {
 
 const row = (over: Partial<DataRow>): DataRow => ({ id: "r", contentId: "content-1-a", contentTitle: null, title: "标题", day: "2026-10-20", works: [], publishedOn: [], link: "auto", decisionId: null, ...over });
 const work = (platform: string, day: string, views: number) => ({ key: `${platform}-${day}`, platform, title: "t", publishedAt: `${day}T10:00:00.000Z`, day, snapshots: [{ metricDate: day, recordedAt: null, source: "auto", metrics: { views } }] });
-const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null });
+const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null, manual: { works: {}, leads: {} } });
 
 describe("刚发那条", () => {
   it("没有发出去有数据的：null（页面写空态）", () => {

@@ -1,5 +1,5 @@
 /**
- * 数据页第四张问答卡「写法实验有没有效」（数据页规格 §H.52 + §G.44 / §G.45）：
+ * 数据页底部折叠的「写法实验」（数据页规格 §K.69、§H.52 + §G.44 / §G.45）：摘要行是 hypAnswer 的结论；
  * 每条写法一句 + 看哪个指标 + 状态，长说明点开看；卡底是复盘入口和「生成本月复盘」。
  * 生成要调模型：线路坏了按钮旁写明，生成失败把错误留在原地，不静默。
  */
@@ -11,7 +11,7 @@ import { useEngineHealth } from "./EngineBanner";
 import { engineBannerLines } from "./engine-lib";
 import { METRIC_FOCUS_LABELS, evidenceSummary, type HypothesisView } from "../pull-lib";
 import { HYP_STATE_TEXT, hypAnswer, hypState } from "./data-answers";
-import { QCard } from "./DataQuestions";
+import { Fold } from "./DataQCard";
 
 export interface RetroItem { file: string; mode: string; date: string }
 
@@ -101,13 +101,13 @@ export function ExperimentsCard(props: { retro: string | null; onOpenRetro: (fil
       setData([...d.open, ...d.judged]);
     });
   }, []);
-  const q = "写法实验有没有效";
   const note = <RetroLinks open={props.retro} onOpen={props.onOpenRetro} retros={props.retros} />;
-  if (err) return <QCard q={q} answer="写法台账读不出来" note={note}><p className="data-err">{err}</p></QCard>;
-  if (!data) return <QCard q={q} answer="载入中…" note={note} />;
+  const summary = err ? "写法实验 · 写法台账读不出来" : !data ? "写法实验 · 载入中…" : `写法实验 · ${hypAnswer(data).map((p) => p.text).join("")}`;
   return (
-    <QCard q={q} answer={hypAnswer(data)} note={note}>
-      {data.map((h) => <HypothesisLine key={h.id} h={h} />)}
-    </QCard>
+    <Fold summary={summary}>
+      {err && <p className="data-err">写法台账读不出来：{err}</p>}
+      {data?.map((h) => <HypothesisLine key={h.id} h={h} />)}
+      <div className="dq-note">{note}</div>
+    </Fold>
   );
 }

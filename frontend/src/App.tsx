@@ -31,6 +31,7 @@ import { newIdea } from "./new-idea";
 import { invoke } from "./transport";
 import { useRevisionFocus } from "./revision";
 import { useAppRoute } from "./use-route";
+import { backLabel, detailNav, goBack } from "./back-nav";
 import type { Route } from "./routes";
 
 export type { Route, EditorPanel } from "./routes";
@@ -59,8 +60,14 @@ export function App() {
   const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
   const focus = useRevisionFocus();
   const IN_SETTINGS = new Set(["inbox", "calibration", "playbooks", "logs", "library", "campaigns"]);
-  const active = route.view === "editor" || route.view === "topic" ? "board" : IN_SETTINGS.has(route.view) ? "settings" : route.view;
+  const detail = route.view === "editor" || route.view === "topic";
+  const active = detail ? detailNav(window.history.state) : IN_SETTINGS.has(route.view) ? "settings" : route.view;
   const boardRoute = route.view === "topic" || route.view === "pipeline";
+  // 内容管线第一次打开后常驻（隐藏而不卸载），回来时筛选、展开、滚动都还在
+  const [pipelineSeen, setPipelineSeen] = useState(route.view === "pipeline");
+  if (route.view === "pipeline" && !pipelineSeen) setPipelineSeen(true);
+  const back = () => goBack(setRoute, { view: "pipeline" });
+  const label = detail ? backLabel(window.history.state) : "";
 
   useEffect(() => {
     if (focus) setDockOpen(true);
@@ -155,18 +162,21 @@ export function App() {
               openData={() => setRoute({ view: "report" })}
             />
           )}
-          {route.view === "pipeline" && (
-            <Pipeline openEditor={(id) => setRoute({ view: "editor", id })} openTopic={(key) => setRoute({ view: "topic", key })} />
+          {pipelineSeen && (
+            <div style={{ display: route.view === "pipeline" ? "contents" : "none" }}>
+              <Pipeline active={route.view === "pipeline"} openEditor={(id) => setRoute({ view: "editor", id })} openTopic={(key) => setRoute({ view: "topic", key })} />
+            </div>
           )}
           {route.view === "topic" && (
-            <TopicPage atomKey={route.key} back={() => setRoute({ view: "board" })} openEditor={(id) => setRoute({ view: "editor", id })} />
+            <TopicPage atomKey={route.key} back={back} backLabel={label} openEditor={(id) => setRoute({ view: "editor", id })} />
           )}
           {route.view === "editor" && (
             <Editor
               key={route.id}
               id={route.id}
               {...(route.panel ? { panel: route.panel } : {})}
-              back={() => setRoute({ view: "board" })}
+              back={back}
+              backLabel={label}
               context={<TopicNavigator
                 contentId={route.id}
                 openTopic={(key) => setRoute({ view: "topic", key })}

@@ -380,12 +380,14 @@ export function inFlightPlatforms(dataDir?: string): PullPlatform[] {
 
 /** 手动 IPC 与定时 tick 的唯一入口：同平台并发直接返回 in_flight，不排队也不重复抓 */
 export async function pullPlatformNow(platform: PullPlatform, opts: PullNowOptions = {}): Promise<PullAttempt> {
-  // 勾选是共用执行入口上的闸：定时与手动都过这里，没勾的平台一次都不打开后台
-  if (!(await (opts.picked ?? pickedPullPlatforms)(opts.dataDir)).has(platform)) return { platform, status: "not_picked", rowCount: 0 };
+  // 查占用和占位必须在第一个 await 之前同步做完：先 await 读档案再占位，谁的读文件先回来谁占位，
+  // 后到的调用会抢在先到的前面真抓，先到的反倒拿 in_flight
   const key = flightKey(opts.dataDir, platform);
   if (inFlight.has(key)) return { platform, status: "in_flight", rowCount: 0 };
   inFlight.add(key);
   try {
+    // 勾选是共用执行入口上的闸：定时与手动都过这里，没勾的平台一次都不打开后台
+    if (!(await (opts.picked ?? pickedPullPlatforms)(opts.dataDir)).has(platform)) return { platform, status: "not_picked", rowCount: 0 };
     return await runPull(platform, opts);
   } finally {
     inFlight.delete(key);

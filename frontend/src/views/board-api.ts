@@ -69,6 +69,11 @@ export interface LinkReply { id: string }
 export const linkWorks = (payload: { op: "link" | "merge" | "split"; works: string[]; content_id?: string; target?: string }) =>
   post<LinkReply>("/api/data/link", payload);
 export const undoLink = (id: string) => post<{ removed: boolean }>("/api/data/undo", { id });
+/** 手填后台数 / 支柱（数据页规格 §L.71–72）：只带要改的字段；clear = 删掉这条手填数；pillar null = 回到默认 */
+export const saveWorkManual = (payload: { key: string; follows?: number; views?: number; age31?: number; pillar?: string | null; clear?: boolean }) =>
+  post<Json | null>("/api/data/manual", payload);
+/** 记本周私信线索（§L.73）：服务端按北京时间的周一记，同一周覆盖 */
+export const saveLeads = (company: number, coop: number) => post<{ week: string; overwritten: boolean }>("/api/data/leads", { company, coop });
 
 /* 数据页封面（§I.56）：请求体就是图片字节 */
 export const uploadCover = (key: string, file: Blob) =>

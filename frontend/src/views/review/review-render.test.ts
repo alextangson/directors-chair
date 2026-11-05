@@ -186,6 +186,19 @@ describe("做完之后：提示 · 撤回 · 还有 N 件，自动打开下一�
     await key("Enter");
     expect(decided.at(-1)).toMatchObject({ action: "publish_check_confirm", check_id: "chk-1", item_id: "pubcheck:r1:douyin" });
   });
+  it("藏起来的管线（paused）不接键盘：打开着的那件按回车也不拍板", async () => {
+    await mountInbox([ITEMS[1], ITEMS[6]]);
+    await key("ArrowDown");
+    expect(el.querySelector(".ri-peek h2")!.textContent).toBe("成片剪好了，看一遍");
+    const { ReviewInbox } = await import("./ReviewInbox");
+    await act(async () => { root.render(createElement(ReviewInbox, { paused: true })); });
+    await tick();
+    const before = decided.length;
+    await key("Enter");
+    await key("ArrowDown");
+    await key("Enter");
+    expect(decided.length).toBe(before);
+  });
   it("别处处理掉了：面板提示「已在别处处理」，不再给按钮", async () => {
     await mountInbox([ITEMS[3]]);
     await openRow("找到一段成片，是这条的吗");

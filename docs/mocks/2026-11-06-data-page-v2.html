@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>数据页 v2 样屏（2026-11-06）</title>
+<style>
+:root {
+  --bg: #F5F4EF; --card: #FFFFFF; --border: #DCD9CF; --ink: #16150F; --muted: #8B877B; --text-2: #6E6A5E;
+  --hot: #C63D00; --success: #14523F; --lane: #ECEAE2; --line-2: #B9B5A8; --line-soft: #E8E6E1; --danger-line: #E5C2B5;
+  --font-display: Georgia, "Songti SC", "STSong", serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-size: 14px; line-height: 1.7; color: var(--ink); background: var(--bg); }
+.top { height: 56px; border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 28px; padding: 0 16px; }
+.top b { font-family: var(--font-display); font-size: 17px; }
+.top span { color: var(--text-2); }
+.top .on { background: var(--lane); padding: 4px 12px; border-radius: 8px; color: var(--ink); font-weight: 600; }
+.page { max-width: 1120px; margin: 0 auto; padding: 32px 0 80px; }
+.head { display: flex; align-items: baseline; gap: 24px; margin-bottom: 12px; }
+h1 { font-family: var(--font-display); font-size: 28px; font-weight: 400; }
+.tabs { display: flex; gap: 4px; }
+.tabs button { font: inherit; font-size: 13px; padding: 4px 12px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; color: var(--text-2); }
+.tabs .on { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.tabs .thin { color: var(--muted); }
+.stale { display: flex; gap: 12px; align-items: center; border: 1px solid var(--danger-line); background: #FBF1EC; color: var(--hot); padding: 8px 14px; border-radius: 4px; font-size: 13px; margin-bottom: 24px; }
+.stale a { color: var(--hot); margin-left: auto; white-space: nowrap; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 20px 24px; margin-bottom: 16px; }
+.q { font-size: 13px; color: var(--muted); }
+.a { font-size: 20px; font-weight: 600; line-height: 1.5; margin: 4px 0 14px; }
+.a em { font-style: normal; color: var(--hot); }
+.note { font-size: 12px; color: var(--muted); margin-top: 12px; }
+.note b { color: var(--text-2); font-weight: 500; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th { font-size: 12px; font-weight: 400; color: var(--muted); text-align: right; padding: 6px 8px; border-bottom: 1px solid var(--border); white-space: nowrap; }
+th:first-child, td:first-child { text-align: left; }
+td { padding: 9px 8px; border-bottom: 1px solid var(--line-soft); text-align: right; white-space: nowrap; }
+td.t { white-space: normal; max-width: 300px; }
+td.t div { font-size: 14px; line-height: 1.4; }
+td.t small { color: var(--muted); font-size: 12px; }
+tr.base td { color: var(--muted); font-size: 12px; background: #FAF9F5; }
+.tier { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 10px; border: 1px solid var(--border); }
+.t-boom { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.t-push { background: var(--lane); }
+.t-pool { color: var(--hot); border-color: var(--danger-line); background: #FBF1EC; }
+.t-wait { color: var(--muted); border-style: dashed; }
+.prov { color: var(--muted); font-size: 11px; display: block; }
+.curve { color: var(--text-2); }
+.curve b { color: var(--ink); font-weight: 600; }
+.good { font-weight: 600; }
+.bad { color: var(--hot); }
+.dim { color: var(--line-2); }
+.cmp { display: grid; grid-template-columns: 1.3fr 1fr 1fr 1fr; border-top: 1px solid var(--border); }
+.cmp > div { padding: 8px 10px; border-bottom: 1px solid var(--line-soft); text-align: right; font-variant-numeric: tabular-nums; }
+.cmp > div:nth-child(4n+1) { text-align: left; color: var(--text-2); }
+.cmp .h { font-size: 12px; color: var(--muted); }
+.cmp .key { background: #FBF1EC; }
+.row-actions { display: flex; gap: 8px; margin-top: 14px; }
+.row-actions button { font: inherit; font-size: 14px; padding: 7px 16px; border: 1px solid var(--border); background: var(--card); border-radius: 8px; }
+.row-actions .primary { background: var(--ink); color: #F8F7F2; border-color: var(--ink); }
+.goals { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.goal { border: 1px solid var(--line-soft); border-radius: 4px; padding: 12px 14px; }
+.goal .k { font-size: 12px; color: var(--muted); }
+.goal .v { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.goal .v small { font-size: 13px; color: var(--muted); font-weight: 400; }
+.goal .s { font-size: 12px; color: var(--text-2); }
+.fold { background: var(--card); border: 1px solid var(--border); border-radius: 4px; padding: 12px 24px; margin-bottom: 8px; display: flex; justify-content: space-between; color: var(--text-2); }
+.mock-tag { position: fixed; right: 12px; bottom: 12px; background: var(--ink); color: #fff; font-size: 12px; padding: 4px 10px; border-radius: 4px; opacity: .8; }
+</style>
+</head>
+<body>
+<div class="top"><b>导演椅</b><span>首页</span><span>内容管线</span><span>设置</span><span class="on">数据</span></div>
+<div class="page">
+  <div class="head">
+    <h1>数据</h1>
+    <div class="tabs"><button class="on">抖音</button><button>视频号 <span class="thin">· 逐条数据不全</span></button><button>小红书</button></div>
+  </div>
+  <div class="stale">抖音数据停在 11-02，已经 4 天没更新：登录过期。视频号停在 10-29，同样过期。下面的数字都截至停的那天。<a href="#">去 ego lite 重新登录 →</a></div>
+
+  <!-- ① 最近发的，起来没有 -->
+  <div class="card">
+    <div class="q">最近发的，哪几条起来了</div>
+    <div class="a">最近 10 条：2 条多轮放量（夯到拉、越读越累），5 条加推一档，<em>1 条卡在测试池（开会）</em>，2 条还在测</div>
+    <table>
+      <thead><tr>
+        <th>作品</th><th>档位</th><th>同龄播放 D+1 → D+3 → D+7</th><th>2 秒跳出</th><th>5 秒完播</th><th>每千播收藏</th><th>每千播转发</th><th>每万播涨粉*</th><th>31 岁+*</th>
+      </tr></thead>
+      <tbody>
+        <tr class="base"><td>账号平时（近 30 天发布、同龄读数的中位）</td><td></td><td>D+7 5,241</td><td>39.0%</td><td>34.4%</td><td>4.4</td><td>1.2</td><td>目标 ≥ 20</td><td>目标 ≥ 55%</td></tr>
+        <tr><td class="t"><div>两个月100万播放，背后就我一个人加AI</div><small>11-02 周日</small></td><td><span class="tier t-wait">还在测</span></td><td class="curve"><b>4,658</b> <span class="dim">→ 停在 D+0</span></td><td>38.7%</td><td>32.6%</td><td class="good">14.0</td><td>0.6</td><td class="good">49.1</td><td class="good">59.4%</td></tr>
+        <tr><td class="t"><div>AI时代，公司还有岗位吗？</div><small>11-01 周六</small></td><td><span class="tier t-wait">还在测</span></td><td class="curve"><b>1,554</b> <span class="dim">→ 停在 D+1</span></td><td class="bad">51.7%</td><td class="bad">20.7%</td><td class="good">14.2</td><td>0.6</td><td>11.5</td><td>43.1%</td></tr>
+        <tr><td class="t"><div>AI 用得最狠的公司，员工开会反而多</div><small>10-30 周四</small></td><td><span class="tier t-pool">卡在测试池</span><span class="prov">按 D+3 暂定</span></td><td class="curve">991 → <b>1,444</b> <span class="dim">→ 没到</span></td><td>41.5%</td><td>32.7%</td><td>4.2</td><td class="bad">0.0</td><td>13.4</td><td class="good">55.3%</td></tr>
+        <tr><td class="t"><div>AI交来的东西，为什么越读越累？</div><small>10-28 周二</small></td><td><span class="tier t-boom">多轮放量</span><span class="prov">按 D+3 暂定</span></td><td class="curve">10,839 → <b>34,357</b> <span class="dim">→ 没到</span></td><td class="good">34.8%</td><td class="good">37.9%</td><td class="good">11.1</td><td class="good">2.1</td><td>11.4</td><td>40.3%</td></tr>
+        <tr><td class="t"><div>异地三年，我用AI做了一部电影向她求婚</div><small>10-28 周二</small></td><td><span class="tier t-push">加推一档</span><span class="prov">按 D+3 暂定</span></td><td class="curve">3,544 → <b>3,781</b> <span class="dim">→ 没到</span></td><td>37.0%</td><td>33.2%</td><td class="bad">1.1</td><td>1.1</td><td class="dim">—</td><td class="dim">—</td></tr>
+        <tr><td class="t"><div>你的脑子后台太多了，试试主动积累人生上下文</div><small>10-26 周日</small></td><td><span class="tier t-push">加推一档</span></td><td class="curve">3,054 → 3,313 → <b>3,404</b></td><td>39.0%</td><td class="good">37.7%</td><td>3.9</td><td>1.2</td><td class="dim">—</td><td class="dim">—</td></tr>
+        <tr><td class="t"><div>2026主流Agent从夯到拉，垫底的不是你想的</div><small>10-24 周五</small></td><td><span class="tier t-boom">多轮放量</span></td><td class="curve">13,543 → 85,318 → <b>108,535</b></td><td class="good">31.4%</td><td class="good">47.9%</td><td class="good">6.4</td><td>1.0</td><td>17.1</td><td class="good">62.9%</td></tr>
+        <tr><td class="t"><div>AI 黑客松：拿奖不等于有人要</div><small>10-22 周三</small></td><td><span class="tier t-push">加推一档</span></td><td class="curve">4,628 → 4,847 → <b>5,241</b></td><td class="good">35.5%</td><td class="good">43.4%</td><td class="good">5.8</td><td class="good">2.9</td><td class="dim">—</td><td class="dim">—</td></tr>
+        <tr><td class="t"><div>安克内部的AI转型，真正值钱的不在AI</div><small>10-20 周一</small></td><td><span class="tier t-push">加推一档</span></td><td class="curve">9,419 → 11,165 → <b>12,128</b></td><td>38.1%</td><td class="good">39.6%</td><td class="good">18.8</td><td class="good">8.0</td><td class="good">50.7</td><td class="good">62.6%</td></tr>
+        <tr><td class="t"><div>2026 AI大事件：一条视频看懂关键变化</div><small>10-16 周四</small></td><td><span class="tier t-push">加推一档</span></td><td class="curve"><span class="dim">—</span> → 13,760 → <b>14,953</b></td><td class="good">30.8%</td><td class="good">43.9%</td><td>4.6</td><td class="bad">0.6</td><td class="dim">—</td><td class="dim">—</td></tr>
+      </tbody>
+    </table>
+    <div class="note"><b>都按发布后同一天比</b>：D+3 = 发布后第 3 天的累计播放，没有当天读数就用前后一天并标 ≈。档位看 D+7：测试池 &lt; 2,500 · 加推一档 2,500–3 万 · 多轮放量 &gt; 3 万；没到 D+7 先按 D+3 暂定，不满 D+3 写「还在测」。粗体 = 好于平时，红色 = 差于平时（2 秒跳出越低越好）。<br>* 每万播涨粉、31 岁+：自动回流目前抓不到，表里是 11-05 复盘时人工读的后台数（见待你确认的第 3 条）。点一行打开这条稿件和各次快照。</div>
+  </div>
+
+  <!-- ② 起来的和卡住的差在哪 -->
+  <div class="card">
+    <div class="q">起来的和卡住的，差在哪</div>
+    <div class="a">差得最开的是 5 秒完播：放量的中位 46%，加推的 37%，<em>卡池的只有 28%</em>；2 秒跳出 33% 对 45%</div>
+    <div class="cmp">
+      <div class="h">近 30 天 18 条，按档位分组的中位数</div><div class="h">多轮放量 · 3 条</div><div class="h">加推一档 · 8 条</div><div class="h">卡在测试池 · 7 条</div>
+      <div class="key">5 秒完播</div><div class="key good">45.7%</div><div class="key">36.7%</div><div class="key bad">27.9%</div>
+      <div>2 秒跳出</div><div class="good">33.1%</div><div>38.6%</div><div class="bad">45.3%</div>
+      <div>每千播收藏</div><div class="good">11.1</div><div>4.3</div><div>4.0</div>
+      <div>每千播转发</div><div class="good">2.1</div><div>1.2</div><div class="bad">0.6</div>
+    </div>
+    <div class="note">每组只有几条，只看方向。跳出和完播也是平台推给谁的结果，不全是原因。内容上的原因（标题打头是不是认得的东西、开头是不是本人出镜）数据里没有，要靠复盘或问总编辑。</div>
+    <div class="row-actions"><button class="primary">让总编辑读一读这批</button><button>看 11-05 复盘</button></div>
+  </div>
+
+  <!-- ③ 定位验证 -->
+  <div class="card">
+    <div class="q">新定位走得对不对（11-05 定，12-03 验收）</div>
+    <div class="a">还早：新定位下发了 1 条（三星），<em>线索还没开始记</em></div>
+    <div class="goals">
+      <div class="goal"><div class="k">A 拆作业 · D+7 中位</div><div class="v">— <small>/ 目标 ≥ 8,000</small></div><div class="s">0 条到 D+7</div></div>
+      <div class="goal"><div class="k">A 拆作业 · 31 岁+ 中位</div><div class="v">— <small>/ 目标 ≥ 55%</small></div><div class="s">要人工读后台</div></div>
+      <div class="goal"><div class="k">B、C 线索题 · 每万播涨粉中位</div><div class="v">— <small>/ 目标 ≥ 20</small></div><div class="s">0 条</div></div>
+      <div class="goal"><div class="k">私信线索（抖音 + 视频号）</div><div class="v">— <small>/ 讲了公司 ≥5 · 问合作 ≥2</small></div><div class="s">每周记一次 · <u>记本周</u></div></div>
+    </div>
+    <div class="note">每条作品要先标上 A / B / C 或「旧定位」才能分组（见待你确认的第 4 条）。</div>
+  </div>
+
+  <div class="fold"><span>写法实验 · 8 个写法：1 个看不出、7 个还没检验</span><span>展开 ▾</span></div>
+  <div class="fold"><span>预测账本 · 还没有预测</span><span>展开 ▾</span></div>
+  <div class="fold"><span>全部作品 · 56 条（按月、一行一条视频，各平台原始数字）</span><span>展开 ▾</span></div>
+</div>
+<div class="mock-tag">样屏 · 数字是抖音真实回流（截至 11-02）</div>
+</body>
+</html>

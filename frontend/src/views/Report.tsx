@@ -1,7 +1,7 @@
 /**
- * 数据页（数据页规格 §H / §G）：第一屏四张问答卡（2×2），全部作品的按月表格折叠在底部。
- * 右上一行写数据截至 / 来源 / 自动回流 / 「平时」口径，导入与开关在设置页。
- * 数据同源 GET /api/data；结论句在 data-answers、月份中位数加粗在 data-lib，都是纯算。
+ * 数据页 v2（数据页规格 §J–§M）：标题 + 平台标签 → 回流停了的一行 → 「最近发的哪几条起来了」→「差在哪」
+ * →「新定位走得对不对」→ 底部折叠（写法实验、预测账本、全部作品）。
+ * 数据同源 GET /api/data；同龄口径在 data-cohort、分组在 data-groups、定位验收在 data-position，都是纯算。
  */
 import { useCallback, useEffect, useState } from "react";
 import ReactMarkdown from "react-markdown";
@@ -17,10 +17,15 @@ import { loadDataPage } from "./board-api";
 import { DataTable } from "./DataTable";
 import { METRICS, availability, loadMetric, metricThresholds, saveMetric, type MetricId } from "./data-metrics";
 import { ExperimentsCard, useRetros } from "./DataAside";
-import { LatestCard, NextCard, TrendCard } from "./DataQuestions";
 import { LedgerCard } from "./Ledger";
+import { Fold } from "./DataQCard";
+import { RecentCard } from "./DataRecent";
+import { GroupsCard } from "./DataGroups";
+import { PositionCard } from "./DataPosition";
+import { availableSignals, baseline, recentItems, shanghaiDate, stalePlatforms, staleText, type Stale } from "./data-cohort";
+import { chiefText, tierGroups } from "./data-groups";
 import {
-  COVER_CAPTURE_PLATFORMS, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod, sourceLabel,
+  COVER_CAPTURE_PLATFORMS, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod,
   type DataPageData, type Period,
 } from "./data-lib";
 import type { PullPlatformStatus } from "../pull-lib";
@@ -43,16 +48,16 @@ function usePullStatus() {
       if (e.kind === "engine" && (e.data as { kind?: string }).kind === "metrics_pull") load();
     });
   }, [load]);
-  return pullLine(rows, err);
+  return { rows, err };
 }
 
-function StatusLine(props: { data: DataPageData; openSettings: () => void }) {
-  const pull = usePullStatus();
-  const asOf = props.data.asOf ? `数据截至 ${props.data.asOf.slice(5)}` : "还没有数据";
-  const src = props.data.sources.map(sourceLabel).join(" + ");
-  const settings = <button className="data-link" onClick={props.openSettings}>去设置</button>;
-  if (pull.problem) return <p className="data-status is-bad" role="alert">{pull.problem} · {settings}</p>;
-  return <p className="data-status">{asOf}{src ? ` · ${src}` : ""} · {pull.state} · 平时 = 这个平台所有作品的播放中位数 · {settings}</p>;
+/** §J.64 回流停了一行；没停但回流有别的毛病（写入权被拒、连不上浏览器…）照旧变红写原因（§G.43） */
+function PullAlert(props: { pull: ReturnType<typeof usePullStatus>; stale: Stale[]; openSettings: () => void }) {
+  const { pull, stale } = props;
+  const go = <button className="data-link" onClick={props.openSettings}>去设置处理 →</button>;
+  if (stale.length) return <p className="data-stale" role="alert">{staleText(stale)}{go}</p>;
+  const problem = pullLine(pull.rows, pull.err).problem;
+  return problem ? <p className="data-stale" role="alert">{problem}{go}</p> : null;
 }
 
 function RetroView({ file, onClose }: { file: string; onClose: () => void }) {
@@ -93,20 +98,14 @@ function Cards({ data, rows }: { data: DataPageData; rows: DataPageData["rows"] 
 
 function AllWorks(props: { data: DataPageData; onChanged: () => void; openEditor: (id: string) => void }) {
   const { data } = props;
-  const [open, setOpen] = useState(false);
   const [period, setPeriod] = useState<Period>("month");
   const [metric, setMetricState] = useState<MetricId>(loadMetric);
   const setMetric = (m: MetricId) => { setMetricState(m); saveMetric(m); };
   const { month, fallback } = pickMonth(data.rows, Date.now());
   const rows = rowsInPeriod(data.rows, period, month);
   return (
-    <Card className="data-all">
-      <button className="data-all-head" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <span>全部作品 · {data.rows.length} 条（按月、一行一条视频）</span>
-        <span className="muted">{open ? "收起 ▴" : "展开 ▾"}</span>
-      </button>
-      {open && (
-        <div className="data-all-body">
+    <Fold summary={`全部作品 · ${data.rows.length} 条（按月、一行一条视频，各平台原始数字）`}>
+        <>
           <div className="data-seg" role="tablist">
             {(["month", "all"] as const).map((p) => (
               <button key={p} role="tab" aria-selected={period === p} className={period === p ? "is-on" : ""} onClick={() => setPeriod(p)}>{p === "month" ? "本月" : "全部"}</button>
@@ -124,46 +123,89 @@ function AllWorks(props: { data: DataPageData; onChanged: () => void; openEditor
             : <DataTable rows={rows} columns={data.columns} metric={metric} thresholds={metricThresholds(data.rows, metric)} avail={availability(data.rows)} contents={data.contents} covers={data.covers} onChanged={props.onChanged} openEditor={props.openEditor} />}
           <p className="muted data-foot">粗体 = 高于这个平台全部历史在这个指标上的中位数。「—」= 这个平台没发；「未回流」= 发了，数据还没回来；「没有这项」= 这个平台目前收到的数据里没有这项。点击率：抖音用后台给的封面点击率（开自动回流后才有），小红书用 播放 ÷ 曝光。点一行看各次快照。
             封面：自动回流会顺手抓{COVER_CAPTURE_PLATFORMS.map(platformLabel).join("、")}的封面；{data.columns.filter((p) => !COVER_CAPTURE_PLATFORMS.includes(p)).map(platformLabel).join("、")}该平台暂未抓封面，可点封面位或拖图进去手动补。</p>
-        </div>
-      )}
-    </Card>
+        </>
+    </Fold>
+  );
+}
+
+const TABS = ["douyin", "wechat_video", "xiaohongshu"];
+const TAB_KEY = "autocrew.data.platform";
+function loadTab(): string {
+  try { const v = localStorage.getItem(TAB_KEY); return v && TABS.includes(v) ? v : "douyin"; } catch { return "douyin"; }
+}
+
+/** §K.65 平台标签：只切换「最近 10 条」和「差在哪」两块；记在 localStorage */
+function usePlatformTab() {
+  const [tab, setTabState] = useState(loadTab);
+  const setTab = (p: string) => { setTabState(p); try { localStorage.setItem(TAB_KEY, p); } catch { /* 存不住只是下次回默认 */ } };
+  return [tab, setTab] as const;
+}
+
+/** §M.76：首次载入中 / 加载失败 + 重试 / 已有数据时刷新失败保留旧数据 */
+function useDataPage() {
+  const [data, setData] = useState<DataPageData | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(() => {
+    setBusy(true);
+    void loadDataPage().then((r) => { setBusy(false); if (r.ok) { setData(r.data); setErr(null); } else setErr(r.error); });
+  }, []);
+  useEffect(load, [load]);
+  return { data, err, busy, load };
+}
+
+function PlatformPanels(props: { data: DataPageData; platform: string; staleToday: string | null; onChanged: () => void; openEditor: (id: string) => void; openSettings: () => void; openRetro: () => void }) {
+  const { data, platform } = props;
+  const base = baseline(data.rows, platform);
+  const items = recentItems(data.rows, platform, base, props.staleToday);
+  const signals = availableSignals(data.rows, platform);
+  const groups = tierGroups(data.rows, platform, base);
+  return (
+    <>
+      <RecentCard platform={platform} items={items} base={base} signals={signals} data={data} onChanged={props.onChanged} openEditor={props.openEditor} openSettings={props.openSettings} />
+      {items.length > 0 && <GroupsCard groups={groups} chiefText={() => chiefText(platform, items, base, groups, data.manual)} openRetro={props.openRetro} />}
+    </>
   );
 }
 
 export function ReportView(props: { openEditor: (id: string) => void; openSettings: () => void }) {
-  const [data, setData] = useState<DataPageData | null>(null);
-  const [err, setErr] = useState<string | null>(null);
+  const { data, err, busy, load } = useDataPage();
+  const [tab, setTab] = usePlatformTab();
   const [retro, setRetro] = useState<string | null>(null);
   const retros = useRetros();
-  const load = useCallback(() => {
-    void loadDataPage().then((r) => (r.ok ? (setData(r.data), setErr(null)) : setErr(r.error)));
-  }, []);
-  useEffect(load, [load]);
+  const pull = usePullStatus();
 
-  if (err && !data) return <PageShell kind="data"><p className="data-err">数据页加载失败：{err}</p></PageShell>;
+  if (err && !data) {
+    return (
+      <PageShell kind="data">
+        <p className="data-err" role="alert">数据页加载失败：{err}</p>
+        <Button disabled={busy} onClick={load}>{busy ? "重试中…" : "重试"}</Button>
+      </PageShell>
+    );
+  }
   if (!data) return <PageShell kind="data"><p className="muted">载入中…</p></PageShell>;
 
   const now = Date.now();
-  const { month } = pickMonth(data.rows, now);
+  const stale = stalePlatforms(data.rows, pull.rows, now);
   const openLatestRetro = () => {
     const first = retros.retros?.[0]?.file;
     if (first) setRetro(first);
-    else toast("还没有复盘：先在「写法实验」卡里生成本月复盘");
+    else toast("还没有复盘：先在「写法实验」里生成本月复盘");
   };
   return (
     <PageShell kind="data" className="data-page">
       <div className="data-bar">
         <h1 className="page-title">数据</h1>
-        <StatusLine data={data} openSettings={props.openSettings} />
+        <div className="data-tabs" role="tablist" aria-label="看哪个平台">
+          {TABS.map((p) => <button key={p} role="tab" aria-selected={tab === p} className={tab === p ? "is-on" : ""} onClick={() => setTab(p)}>{platformLabel(p)}</button>)}
+        </div>
       </div>
-      {err && <p className="data-err">刷新失败：{err}</p>}
-      <div className="dq-grid">
-        <LatestCard data={data} now={now} onChanged={load} />
-        <TrendCard data={data} month={month} />
-        <NextCard data={data} now={now} onChanged={load} openRetro={openLatestRetro} />
-        <ExperimentsCard retro={retro} onOpenRetro={setRetro} retros={retros} />
-      </div>
+      {err && <p className="data-err" role="alert">刷新失败：{err}（下面是上次读到的数据）</p>}
+      <PullAlert pull={pull} stale={stale} openSettings={props.openSettings} />
+      <PlatformPanels data={data} platform={tab} staleToday={stale.some((s) => s.platform === tab) ? shanghaiDate(now) : null} onChanged={load} openEditor={props.openEditor} openSettings={props.openSettings} openRetro={openLatestRetro} />
       {retro && <RetroView file={retro} onClose={() => setRetro(null)} />}
+      <PositionCard data={data} now={now} onChanged={load} />
+      <ExperimentsCard retro={retro} onOpenRetro={setRetro} retros={retros} />
       <LedgerCard />
       <AllWorks data={data} onChanged={load} openEditor={props.openEditor} />
     </PageShell>

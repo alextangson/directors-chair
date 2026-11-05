@@ -3,7 +3,7 @@
  * 分组、列、去向状态都由服务端 /api/pipeline 算好；拖动 = 真动作，规则仍是旧看板的 dropAction（新列落到对应的旧列）。
  * 视觉照 home-mock-v2/pipeline.html。
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { invoke, subscribeEvents } from "../transport";
 import { toast } from "../ui";
 import { newIdea } from "../new-idea";
@@ -26,8 +26,9 @@ import "./pipeline.css";
 
 const POLL_MS = 3000;
 
-/** 读管线 + 3 秒轮询；拖动中 / 菜单开着时暂停，结束后补一次（与看板同一套） */
-function usePipeline() {
+/** 读管线 + 3 秒轮询；拖动中 / 菜单开着时暂停，结束后补一次（与看板同一套）。
+ * active=false（管线被藏起来常驻）时不轮询；每次重新露出读一次，旧数据留在屏上不闪「读取中」 */
+function usePipeline(active: boolean) {
   const [data, setData] = useState<PipelineData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const paused = useRef(0), missed = useRef(false), inflight = useRef(false);
@@ -46,17 +47,38 @@ function usePipeline() {
     if (paused.current === 0 && missed.current) { missed.current = false; void reload(); }
   }, [reload]);
   useEffect(() => {
+    if (!active) return;
     void reload();
     const poll = window.setInterval(tick, POLL_MS);
     const off = subscribeEvents((e) => { if (e.kind === "reconnect" || e.kind === "engine") tick(); });
     window.addEventListener("focus", tick);
     return () => { window.clearInterval(poll); window.removeEventListener("focus", tick); off(); };
-  }, [reload, tick]);
+  }, [reload, tick, active]);
   return { data, error, reload, pause };
 }
 
-export function Pipeline(props: { openEditor: (id: string) => void; openTopic: (key: string) => void }) {
-  const { data, error, reload, pause } = usePipeline();
+/** 记住滚动位置：露出时恢复，可见时一路记（藏起来以后容器会被别的页滚动，不能等藏的那一刻再读） */
+function useScrollKeeper(active: boolean, board: React.RefObject<HTMLDivElement | null>) {
+  const pos = useRef({ top: 0, left: 0 });
+  useLayoutEffect(() => {
+    if (!active) return;
+    const main = document.querySelector("main");
+    if (!main) return;
+    main.scrollTop = pos.current.top;
+    if (board.current) board.current.scrollLeft = pos.current.left;
+    const save = () => { pos.current = { top: main.scrollTop, left: board.current?.scrollLeft ?? 0 }; };
+    main.addEventListener("scroll", save, { passive: true });
+    const el = board.current;
+    el?.addEventListener("scroll", save, { passive: true });
+    return () => { main.removeEventListener("scroll", save); el?.removeEventListener("scroll", save); };
+  }, [active, board]);
+}
+
+export function Pipeline(props: { active?: boolean; openEditor: (id: string) => void; openTopic: (key: string) => void }) {
+  const active = props.active ?? true;
+  const { data, error, reload, pause } = usePipeline(active);
+  const boardRef = useRef<HTMLDivElement | null>(null);
+  useScrollKeeper(active, boardRef);
   const [open, setOpen] = useState<string | null>(null);
   const [trash, setTrash] = useState(false);
   const [dest, setDest] = useState<string>("");
@@ -69,7 +91,7 @@ export function Pipeline(props: { openEditor: (id: string) => void; openTopic: (
   const drag = useRef<{ from: BoardColumn; id: string; item: BoardItem | null } | null>(null);
   const writers = useWriters();
   const others = (writers?.writers ?? []).filter((h) => h !== writers?.defaultHost);
-  useEffect(() => requestDockCollapsed(), []);
+  useEffect(() => (active ? requestDockCollapsed() : undefined), [active]);
 
   // 「等你拍板」里的派生稿认稿：卡上对应的去向行直接给「认英文稿 →」，点了打开同一个面板（下面的 ReviewInbox panel）
   const [inbox, setInbox] = useState<InboxItem[]>([]);
@@ -102,6 +124,8 @@ export function Pipeline(props: { openEditor: (id: string) => void; openTopic: (
   const verdict = (col: PipelineColumn) => (drag.current ? dropAction(drag.current.from, drag.current.item, DROP_TARGET[col], Boolean(drag.current.item?.active)) : null);
   const beginDrag = (from: BoardColumn, id: string, item: BoardItem | null) => { drag.current = { from, id, item }; pause(true); };
   const endDrag = () => { if (drag.current) pause(false); drag.current = null; setOver(null); };
+  // 藏起来时不留半截拖动
+  useEffect(() => { if (!active && (drag.current || over)) endDrag(); });
   const onDrop = async (col: PipelineColumn) => {
     const d = drag.current;
     endDrag();
@@ -121,7 +145,7 @@ export function Pipeline(props: { openEditor: (id: string) => void; openTopic: (
   const count = (data?.themes.length ?? 0);
   const template = PIPELINE_COLUMNS.map((c) => (c !== "选题" && collapsed.has(c) ? "40px" : "minmax(0, 1fr)")).join(" ");
   return <div className="pl">
-    <ReviewInbox variant="panel" onItems={setInbox} />
+    <ReviewInbox variant="panel" paused={!active} onItems={setInbox} />
     <div className="pl-ph"><h1>内容管线</h1><span className="sub">{data ? `${count} 个主题 · 一个主题一张卡，公众号和英文版挂在卡上` : "读取中"}</span></div>
     <div className="pl-tools">
       <label className={"pl-chip" + (dest ? " on" : "")}>去向
@@ -142,7 +166,7 @@ export function Pipeline(props: { openEditor: (id: string) => void; openTopic: (
         <span><i className="pl-sw" style={{ boxShadow: "inset 0 0 0 1px #C9C5B9" }} />没开始</span>
       </div>
     </div>
-    <div className="pl-board" style={{ gridTemplateColumns: template }}>
+    <div className="pl-board" ref={boardRef} style={{ gridTemplateColumns: template }}>
       {PIPELINE_COLUMNS.map((col) => {
         const v = over === col ? verdict(col) : null;
         const refused = v?.kind === "refuse" ? v.reason : null;

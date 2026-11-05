@@ -35,6 +35,8 @@ export interface DataRow {
   works: Work[];
   /** 稿件发布记录里已经公开的平台——有这个平台、没有数据 = 「未回流」 */
   publishedOn: string[];
+  /** 各平台发布日（北京时间，来自发布记录）：同一条视频各平台可能不同天发 */
+  platformDays: Record<string, string>;
   link: "manual" | "auto" | "none";
   /** 这一行最近的一条手动决定（撤销用） */
   decisionId: string | null;

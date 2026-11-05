@@ -11,6 +11,7 @@ import { listContents } from "../storage/local-store.js";
 import { dataPage } from "./data-page.js";
 import { createCoverHandler } from "./data-cover-route.js";
 import { addDecision, removeDecision, type LinkOp } from "../modules/flywheel/outcome-links.js";
+import { saveLeads, saveWorkManual, validateLeads, validateWorkPatch, type WorkPatch } from "../modules/flywheel/data-manual.js";
 import { markPublished, startWriting, unmarkPublished } from "./board-actions.js";
 import { handOff, handOffResearch, type HandOffDeps } from "./writing-handoff.js";
 import { askAI } from "./home-ask.js";
@@ -198,6 +199,23 @@ export function createBoardHandler(deps: BoardRouteDeps) {
         ...(typeof b.content_id === "string" ? { contentId: b.content_id } : {}),
         ...(typeof b.target === "string" ? { target: b.target } : {}),
       }, dir) }));
+      return true;
+    }
+    // 手填后台数 / 支柱标签（数据页规格 §L.71–74）：校验在这道边界，不合法 400 + 中文原因
+    if (p === "/api/data/manual" && req.method === "POST") {
+      await post(req, res, async (b, dir) => {
+        const bad = validateWorkPatch(b);
+        if (bad) throw new Error(bad);
+        return { ok: true, data: await saveWorkManual(b as unknown as WorkPatch, dir) };
+      });
+      return true;
+    }
+    if (p === "/api/data/leads" && req.method === "POST") {
+      await post(req, res, async (b, dir) => {
+        const bad = validateLeads(b);
+        if (bad) throw new Error(bad);
+        return { ok: true, data: await saveLeads({ company: b.company as number, coop: b.coop as number }, dir) };
+      });
       return true;
     }
     if (p === "/api/data/undo" && req.method === "POST") {

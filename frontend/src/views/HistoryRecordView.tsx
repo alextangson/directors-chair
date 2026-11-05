@@ -4,13 +4,13 @@ import type { Content } from "../lib";
  * 历史作品记录的只读页（老作品补齐规格 2026-10-04 ②）：标题、发布日期、存档原稿。
  * 没有编辑、推进、发布任何入口——历史记录只挂回流数据，存档原稿只供对照查看。
  */
-export function HistoryRecordView(props: { content: Content; back: () => void }) {
+export function HistoryRecordView(props: { content: Content; back: () => void; backLabel?: string }) {
   const c = props.content;
   const a = c.archiveDraft;
   return (
     <div className="editor editor-workspace">
       <div className="ed-topbar ed-workspace-header pb-header">
-        <button className="ed-quiet-button ed-back-button" onClick={props.back}>← 返回</button>
+        <button className="ed-quiet-button ed-back-button" onClick={props.back}>{props.backLabel ?? "← 内容管线"}</button>
         <strong className="pb-header-title">{c.title || "无标题"}</strong>
         <span className="muted">历史作品 · {(c.publishedAt ?? "").slice(0, 10) || "发布日期未知"}</span>
       </div>
