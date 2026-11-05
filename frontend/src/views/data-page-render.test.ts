@@ -103,6 +103,28 @@ describe("数据页状态", () => {
     expect(await viewsInput()).toBe("777");
   });
 
+  it("清除手填成功后框清空：再打开不显示已删的涨粉，改一项也不会把它存回去", async () => {
+    const filled = { ...page([row("r1", hang.title, [hang])]), manual: { works: { [hang.key]: { follows: 149, views: 100000, age31: 62.4, at: "2026-11-06" } }, leads: {} } };
+    replies = [{ ok: true, data: filled }, { ok: true, data: page([row("r1", hang.title, [hang])]) }];
+    await mount();
+    const openEditor = async () => {
+      const b = [...[...el.querySelectorAll("tr")].find((r) => r.textContent?.includes(hang.title))!.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent === "补后台数")!;
+      await act(async () => { b.click(); });
+      return [...el.querySelectorAll<HTMLInputElement>("[role=dialog] input")];
+    };
+    const [follows] = await openEditor();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(follows, "200");
+      follows.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(follows.value).toBe("200");
+    await click("清除");
+    await act(async () => { await Promise.resolve(); });
+    expect(el.querySelector("[role=dialog]")).toBeNull();
+    const [again] = await openEditor();
+    expect(again.value).toBe("");
+  });
+
   it("回流停了：顶部一行写停在哪天、几天没更新；表里写停在 D+N", async () => {
     pull = { ok: true, data: { platforms: [pullRow("douyin", "needs_login")] } };
     replies = [{ ok: true, data: page() }];

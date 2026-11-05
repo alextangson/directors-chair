@@ -40,7 +40,8 @@ export function ManualEditor(props: { work: Work; manual: ManualData; onChanged:
   const cur = props.manual.works[props.work.key];
   const now = latest(props.work).metrics.views;
   const [open, setOpen] = useState(false);
-  const [input, setInput] = useState<ManualInput>({ follows: "", views: String(cur?.views ?? (typeof now === "number" && now > 0 ? now : "")), age31: "" });
+  const blank = (): ManualInput => ({ follows: "", views: String(typeof now === "number" && now > 0 ? now : ""), age31: "" });
+  const [input, setInput] = useState<ManualInput>(() => ({ ...blank(), views: String(cur?.views ?? blank().views) }));
   const s = useSave(props.onChanged);
   const close = () => { setOpen(false); s.setErr(null); };
   const save = () => {
@@ -50,7 +51,8 @@ export function ManualEditor(props: { work: Work; manual: ManualData; onChanged:
   };
   const clear = async () => {
     if (!(await confirmDialog({ title: "清除这条的手填后台数？", body: "涨粉、当时播放、31 岁+ 都会删掉，支柱标签不动。", confirmLabel: "清除", danger: true }))) return;
-    void s.run(() => saveWorkManual({ key: props.work.key, clear: true }), () => { setOpen(false); toast("已清除手填"); });
+    // 清除成功才把框清空（失败时保留，免得白填）；不清的话再打开会显示已删的数，改一项就把删掉的又存回去
+    void s.run(() => saveWorkManual({ key: props.work.key, clear: true }), () => { setInput(blank()); setOpen(false); toast("已清除手填"); });
   };
   const field = (k: keyof ManualInput, label: string, hint: string) => (
     <label className="dm-field">{label}
