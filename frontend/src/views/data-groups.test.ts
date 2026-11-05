@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baseline, recentItems } from "./data-cohort";
 import { chiefText, groupAnswer, tierGroups } from "./data-groups";
-import { followsPer10k, pillarOf, positionAnswer, positionStats } from "./data-position";
+import { followsPer10k, goalProgress, leadsProgress, pillarOf, positionAlerts, positionAnswer, positionBadge, positionStats } from "./data-position";
 import { NOV6, emptyManual, hang, jobs, meeting, million, row, snap, work } from "./data-fixtures";
 import type { DataRow } from "./data-lib";
 
@@ -27,11 +27,29 @@ describe("K.67 起来的和卡住的", () => {
     expect(g.groups.map((x) => [x.kind, x.count])).toEqual([["boom", 2], ["push", 2], ["pool", 2]]);
     expect(g.groups[0].med.completion5s).toBe(45.5);
   });
-  it("结论挑最高一档和最低一档相对差最大的信号，再补第二大的；卡池那段 hot", () => {
+  // §O.89（创始人 11-06 定）：结论句不再挑「相对差最大」的信号，改按固定优先级取第一个两头都 ≥2 条读数的信号
+  it("结论按固定优先级 5 秒完播 → 2 秒跳出 → 收藏 → 转发，取第一个最高档和最低档都 ≥2 条读数的；卡池那段 hot", () => {
     const { parts, key } = groupAnswer(tierGroups(rs, "douyin", baseline(rs, "douyin")));
     expect(key).toBe("completion5s");
-    expect(text(parts)).toBe("差得最开的是5 秒完播：放量的中位 46%，加推的 37%，卡池的只有 28%；2 秒跳出 34% 对 46%");
-    expect(parts.find((p) => p.hot)!.text).toBe("卡池的只有 28%");
+    expect(text(parts)).toBe("5 秒完播：放量 46%，卡池 28%");
+    expect(parts.find((p) => p.hot)!.text).toBe("卡池 28%");
+  });
+  it("5 秒完播在一头只有 1 条读数：跳到 2 秒跳出（即使完播差得更开）", () => {
+    const mixed = rs.map((r) => (r.id === "s2" ? dy("s2", "2026-10-15", 1200, undefined as unknown as number, 46) : r));
+    const { parts, key } = groupAnswer(tierGroups(mixed, "douyin", baseline(mixed, "douyin")));
+    expect(key).toBe("bounce2s");
+    expect(text(parts)).toBe("2 秒跳出：放量 34%，卡池 46%");
+  });
+  it("跳出、完播两头都不够：落到每千播收藏；四项都不够写先不比", () => {
+    const noRates = rs.map((r) => (r.id === "t" ? r : dy(r.id, r.works[0].publishedAt!.slice(0, 10), r.id.startsWith("b") ? 40000 : r.id.startsWith("p") ? 5000 : 1000, undefined as unknown as number, undefined as unknown as number)));
+    const g = tierGroups(noRates, "douyin", baseline(noRates, "douyin"));
+    expect(groupAnswer(g).key).toBe("favPerK");
+    const bare = { ...g, groups: g.groups.map((x) => ({ ...x, n: {} })) };
+    expect(text(groupAnswer(bare).parts)).toBe("这几项信号两头都不到 2 条读数，先不比");
+  });
+  it("每档记下每个信号有几条读数", () => {
+    const g = tierGroups(rs, "douyin", baseline(rs, "douyin"));
+    expect(g.groups.map((x) => x.n.completion5s)).toEqual([2, 2, 2]);
   });
   it("最高或最低一档少于 2 条：先不比；只有一档 / 没有定档的也写原因", () => {
     const thin = rs.filter((r) => r.id !== "s2");
@@ -122,5 +140,24 @@ describe("L.71 / L.73 弹层输入", async () => {
   it("线索：空当 0，超 999 拒", () => {
     expect(leadsPayload("2", "")).toEqual({ ok: true, data: { company: 2, coop: 0 } });
     expect(leadsPayload("1000", "1")).toMatchObject({ ok: false });
+  });
+});
+
+describe("O.90 新定位小标签和进度条", () => {
+  it("进度 = 数值 ÷ 目标，上限 100%，没样本 0；线索取两项比例的较小值", () => {
+    expect(goalProgress({ value: 4000, sub: "", met: false }, 8000)).toBe(0.5);
+    expect(goalProgress({ value: 12000, sub: "", met: true }, 8000)).toBe(1);
+    expect(goalProgress({ value: null, sub: "", met: null }, 8000)).toBe(0);
+    expect(leadsProgress({ company: 2, coop: 1, weeks: 1, thisWeek: true, met: false })).toBeCloseTo(0.4);
+    expect(leadsProgress({ company: 9, coop: 1, weeks: 1, thisWeek: true, met: false })).toBe(0.5);
+    expect(leadsProgress({ company: 0, coop: 0, weeks: 0, thisWeek: false, met: null })).toBe(0);
+  });
+  it("还早写发了几条 + 露在外面的提醒；到验收日写达标几项、不再催", () => {
+    const s = positionStats([], emptyManual(), NOV6);
+    expect(positionBadge(s)).toBe("还早 · 发了 0 条");
+    expect(positionAlerts(s)).toEqual(["线索还没开始记"]);
+    const due = positionStats([], emptyManual(), Date.parse("2026-12-04T04:00:00Z"));
+    expect(positionBadge(due)).toBe("到验收日 · 达标 0 项");
+    expect(positionAlerts(due)).toEqual([]);
   });
 });

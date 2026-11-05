@@ -104,7 +104,7 @@ export function ExperimentsCard(props: { retro: string | null; onOpenRetro: (fil
   const note = <RetroLinks open={props.retro} onOpen={props.onOpenRetro} retros={props.retros} />;
   const summary = err ? "写法实验 · 写法台账读不出来" : !data ? "写法实验 · 载入中…" : `写法实验 · ${hypAnswer(data).map((p) => p.text).join("")}`;
   return (
-    <Fold summary={summary}>
+    <Fold icon="flask" summary={summary}>
       {err && <p className="data-err">写法台账读不出来：{err}</p>}
       {data?.map((h) => <HypothesisLine key={h.id} h={h} />)}
       <div className="dq-note">{note}</div>

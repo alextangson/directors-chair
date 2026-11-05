@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  platformEntries, recentWorks, availableSignals, baseline, curveOf, judge, mainWork, readAt, recentAnswer, recentItems, SIGNALS, stalePlatforms, staleText, tierOf,
+  platformEntries, recentWorks, availableSignals, baseline, curveOf, judge, mainWork, readAt, recentAnswer, recentItems, SIGNALS, stalePill, stalePlatforms, staleText, tierCounts, tierOf,
 } from "./data-cohort";
 import { NOV6, hang, jobs, meeting, million, oldCsv, pullRow, row, snap, work } from "./data-fixtures";
 
@@ -190,5 +190,23 @@ describe("K.66 最近 10 条", () => {
     expect(recentItems(many, "douyin", baseline(many, "douyin"), null)).toHaveLength(10);
     expect(recentItems(rows(), "xiaohongshu", baseline(rows(), "xiaohongshu"), null)).toEqual([]);
     expect(recentAnswer([])[0].text).toBe("还没有作品");
+  });
+});
+
+describe("O.85–86 第四批小标签", () => {
+  it("档位小标签只列出现的档位，按从高到低带条数", () => {
+    const pending = { ...row("r6", "刚发还没回来", []), day: "2026-11-05", publishedOn: ["douyin"] };
+    const items = recentItems([...rows(), pending], "douyin", baseline(rows(), "douyin"), "2026-11-06");
+    expect(tierCounts(items)).toEqual([
+      { kind: "boom", count: 1 }, { kind: "pool", count: 1 }, { kind: "stopped", count: 2 }, { kind: "noread", count: 1 }, { kind: "nodata", count: 1 },
+    ]);
+    expect(tierCounts([])).toEqual([]);
+  });
+  it("回流停了的小标签：多平台合一句，只写停在哪天（原因进悬停）", () => {
+    const s = [
+      { platform: "douyin", lastDay: "2026-11-02", days: 4, reason: "登录态过期" },
+      { platform: "wechat_video", lastDay: "2026-10-29", days: 8, reason: null },
+    ];
+    expect(stalePill(s)).toBe("抖音停在 11-02 · 视频号停在 10-29");
   });
 });
