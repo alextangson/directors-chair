@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  availableSignals, baseline, curveOf, judge, mainWork, readAt, recentAnswer, recentItems, SIGNALS, stalePlatforms, staleText, tierOf,
+  platformEntries, recentWorks, availableSignals, baseline, curveOf, judge, mainWork, readAt, recentAnswer, recentItems, SIGNALS, stalePlatforms, staleText, tierOf,
 } from "./data-cohort";
 import { NOV6, hang, jobs, meeting, million, oldCsv, pullRow, row, snap, work } from "./data-fixtures";
 
@@ -98,7 +98,7 @@ describe("J.63 信号", () => {
     expect(availableSignals(rows(), "douyin").map((s) => s.id)).toEqual(["bounce2s", "completion5s", "favPerK", "sharePerK"]);
   });
   it("不满 D+3 的用最新读数；每千播 = 次数 ÷ 播放 × 1000", () => {
-    const items = recentItems(rows(), "douyin", baseline(rows(), "douyin"), true);
+    const items = recentItems(rows(), "douyin", baseline(rows(), "douyin"), "2026-11-06");
     const m = items.find((i) => i.row.id === "r4")!;
     expect(m.signals.favPerK!.value).toBeCloseTo((65 / 4658) * 1000);
     expect(items.find((i) => i.row.id === "r5")!.signals).toEqual({}); // 老 CSV 没有 D+3 读数
@@ -111,10 +111,21 @@ describe("J.64 回流停了", () => {
     expect(s).toMatchObject([{ platform: "douyin", lastDay: "2026-11-02", days: 4 }]);
     expect(staleText(s)).toMatch(/^抖音数据停在 11-02，已经 4 天没更新：/);
   });
-  it("状态正常、或昨天还有数据、或状态读不出来：不算停了", () => {
-    expect(stalePlatforms(rows(), [pullRow("douyin", "ok")], NOV6)).toEqual([]);
+  it("不看回流状态：状态正常 / 读不出来也算停了；回流没开写「自动回流没开」；昨天还有数据不算", () => {
+    expect(stalePlatforms(rows(), [pullRow("douyin", "ok")], NOV6)).toMatchObject([{ days: 4, reason: null }]);
+    expect(staleText(stalePlatforms(rows(), null, NOV6))).toBe("抖音数据停在 11-02，已经 4 天没更新。下面的数字都截至停的那天。");
+    expect(stalePlatforms(rows(), [{ ...pullRow("douyin", "ok"), enabled: false }], NOV6)[0].reason).toBe("自动回流没开");
     expect(stalePlatforms(rows(), [pullRow("douyin", "needs_login")], Date.parse("2026-11-03T04:00:00Z"))).toEqual([]);
-    expect(stalePlatforms(rows(), null, NOV6)).toEqual([]);
+  });
+  it("只给抖音 / 视频号 / 小红书出停了的一行", () => {
+    const bili = row("b", "b", [work("b", "bilibili", "2026-10-01T02:00:00Z", [snap("2026-10-02", 5)])]);
+    expect(stalePlatforms([bili], null, NOV6)).toEqual([]);
+  });
+  it("档位：按今天已满 3 天却因为停了没有 D+3 = 数据停了；不满 3 天仍是还在测", () => {
+    const base = baseline(rows(), "douyin");
+    expect(tierOf(jobs, "douyin", base, "2026-11-06").kind).toBe("stopped");
+    expect(tierOf(jobs, "douyin", base, "2026-11-03").kind).toBe("testing");
+    expect(tierOf(jobs, "douyin", base, null).kind).toBe("testing");
   });
   it("停了的作品写「停在 D+N」，不写没到", () => {
     expect(values(curveOf(million, true))).toEqual([4658, "停在 D+0"]);
@@ -126,20 +137,40 @@ describe("J.64 回流停了", () => {
   });
 });
 
+describe("J.60 跨行去重", () => {
+  // 10-09「AI最亏的用法」：自动回流那条挂在稿件行，CSV 那条标题后面拼了视频描述、单独一行
+  const auto = work("douyin@7558", "douyin", "2026-10-09T10:00:00Z", Array.from({ length: 22 }, (_, i) => snap(`2026-10-${String(10 + i).padStart(2, "0")}`, 1000 + i)), "AI最亏的用法：只干你会的活");
+  const csv = work("douyin@ai最亏的用法只干你会的活同一个ai可以是让你", "douyin", "2026-10-09T18:30:00+08:00", [snap("2026-10-20", 4000, {}, "csv")], "AI最亏的用法：只干你会的活 同一个AI，可以是让你…");
+  const rs = [row("c:content-17911212", auto.title, [auto]), row("w:csv", csv.title, [csv])];
+  it("同一天、标题互相包含：留快照多的那条，最近列表 / 平时 / 分组都只算一次", () => {
+    expect(platformEntries(rs, "douyin").map((e) => e.work!.key)).toEqual(["douyin@7558"]);
+    expect(recentItems(rs, "douyin", baseline(rs, "douyin"), null)).toHaveLength(1);
+    expect(recentWorks(rs, "douyin").works).toHaveLength(1);
+  });
+  it("不同天或标题不相包含的不并", () => {
+    const other = work("x", "douyin", "2026-10-10T10:00:00Z", [snap("2026-10-20", 1)], "AI最亏的用法：只干你会的活");
+    expect(platformEntries([...rs.slice(0, 1), row("o", "o", [other])], "douyin")).toHaveLength(2);
+  });
+  it("发布日：作品自己的 → 该平台发布记录 → 行的日期", () => {
+    const r = { ...row("s", "三星禁了三年", []), day: "2026-11-02", publishedOn: ["douyin", "bilibili"], platformDays: { douyin: "2026-11-05", bilibili: "2026-11-02" } };
+    expect(platformEntries([r], "douyin")[0].day).toBe("2026-11-05");
+  });
+});
+
 describe("K.66 最近 10 条", () => {
   it("新→旧，含发了但数据没回来的；结论只列出现的档位，卡池标 hot", () => {
     const pending = { ...row("r6", "刚发还没回来", []), day: "2026-11-05", publishedOn: ["douyin"] };
-    const items = recentItems([...rows(), pending], "douyin", baseline(rows(), "douyin"), true);
+    const items = recentItems([...rows(), pending], "douyin", baseline(rows(), "douyin"), "2026-11-06");
     expect(items.map((i) => i.row.id)).toEqual(["r6", "r4", "r3", "r2", "r1", "r5"]);
     expect(items[0].tier.kind).toBe("nodata");
     const parts = recentAnswer(items);
-    expect(parts.map((p) => p.text).join("")).toBe("最近 6 条：1 条多轮放量（2026主流Ag…），1 条卡在测试池（AI 用得最狠的…），2 条还在测，1 条没有同龄读数，1 条数据还没回来");
+    expect(parts.map((p) => p.text).join("")).toBe("最近 6 条：1 条多轮放量（2026主流Agent从…），1 条卡在测试池（AI 用得最狠的公司，员…），2 条数据停了，1 条没有同龄读数，1 条数据还没回来");
     expect(parts.find((p) => p.hot)!.text).toMatch(/卡在测试池/);
   });
   it("最多 10 条；该平台一条都没有 = 空", () => {
     const many = Array.from({ length: 12 }, (_, i) => row(`m${i}`, `t${i}`, [work(`k${i}`, "douyin", `2026-10-${String(10 + i).padStart(2, "0")}T02:00:00Z`, [snap("2026-11-02", 100)])]));
-    expect(recentItems(many, "douyin", baseline(many, "douyin"), false)).toHaveLength(10);
-    expect(recentItems(rows(), "xiaohongshu", baseline(rows(), "xiaohongshu"), false)).toEqual([]);
+    expect(recentItems(many, "douyin", baseline(many, "douyin"), null)).toHaveLength(10);
+    expect(recentItems(rows(), "xiaohongshu", baseline(rows(), "xiaohongshu"), null)).toEqual([]);
     expect(recentAnswer([])[0].text).toBe("还没有作品");
   });
 });

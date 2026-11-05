@@ -4,7 +4,7 @@
  */
 import { shortTitle, type Part } from "./data-answers";
 import { median, type DataRow, type ManualData, type Pillar, type Work } from "./data-lib";
-import { dayDiff, mainWork, pubDay, readAt, shanghaiDate } from "./data-cohort";
+import { dayDiff, platformEntries, pubDay, readAt, shanghaiDate, type Entry } from "./data-cohort";
 
 /** 目标和日期出处：11-05 复盘报告 §3.4（新定位验收口径） */
 export const POSITIONING = {
@@ -37,7 +37,8 @@ export function mondayOf(day: string): string {
 
 export interface Goal { value: number | null; sub: string; met: boolean | null }
 export interface PositionStats {
-  newWorks: Array<{ row: DataRow; work: Work }>;
+  /** 11-05 起抖音发布的（含数据还没回来的） */
+  newWorks: Entry[];
   unlabeled: number;
   aD7: Goal; aAge: Goal; bc: Goal;
   leads: { company: number; coop: number; weeks: number; thisWeek: boolean; met: boolean | null };
@@ -51,8 +52,9 @@ const goal = (vs: number[], target: number, sub: string): Goal => {
 
 export function positionStats(rows: DataRow[], manual: ManualData, now: number): PositionStats {
   const g = POSITIONING.goals;
-  const newWorks = rows.flatMap((row) => { const w = mainWork(row, "douyin"); const d = w && pubDay(w); return w && d && d >= POSITIONING.start ? [{ row, work: w }] : []; });
-  const of = (ps: Pillar[]) => newWorks.filter((x) => ps.includes(pillarOf(x.work, manual) as Pillar)).map((x) => x.work);
+  const newWorks = platformEntries(rows, "douyin").filter((e) => e.day !== null && e.day >= POSITIONING.start);
+  const withWork = newWorks.flatMap((e) => (e.work ? [e.work] : []));
+  const of = (ps: Pillar[]) => withWork.filter((w) => ps.includes(pillarOf(w, manual) as Pillar));
   const a = of(["A"]), bc = of(["B", "C"]);
   const d7 = a.flatMap((w) => { const r = readAt(w, 7); return typeof r?.metrics.views === "number" ? [r.metrics.views] : []; });
   const age = a.flatMap((w) => { const v = manual.works[w.key]?.age31; return typeof v === "number" ? [v] : []; });
@@ -62,7 +64,7 @@ export function positionStats(rows: DataRow[], manual: ManualData, now: number):
   const company = weeks.reduce((s, [, l]) => s + l.company, 0), coop = weeks.reduce((s, [, l]) => s + l.coop, 0);
   return {
     newWorks,
-    unlabeled: newWorks.filter((x) => pillarOf(x.work, manual) === null).length,
+    unlabeled: withWork.filter((w) => pillarOf(w, manual) === null).length,
     aD7: goal(d7, g.aD7, a.length ? `A 拆作业 ${a.length} 条，${d7.length} 条到 D+7` : "还没有标 A 拆作业的作品，0 条到 D+7"),
     aAge: goal(age, g.aAge31, age.length ? `${age.length} 条手填` : `要人工读后台（A 拆作业 ${a.length} 条，还没补 31 岁+）`),
     bc: goal(fpk, g.bcFollowsPer10k, bc.length ? `B、C ${bc.length} 条，${fpk.length} 条补了涨粉` : "还没有标 B、C 的作品，0 条"),
@@ -82,7 +84,9 @@ export function positionAnswer(s: PositionStats): Part[] {
     return [{ text: `到验收日了：4 项里达标 ${ok} 项` }, ...(tail ? [{ text: `（${tail}）`, hot: true }] : [])];
   }
   const n = s.newWorks.length;
-  const names = n ? `（${s.newWorks.slice(0, 3).map((x) => shortTitle(x.row.title, 8)).join("、")}${n > 3 ? "等" : ""}）` : "";
+  const pending = s.newWorks.filter((e) => !e.work).length;
+  const titles = `${s.newWorks.slice(0, 3).map((x) => shortTitle(x.row.title, 12)).join("、")}${n > 3 ? "等" : ""}`;
+  const names = !n ? "" : pending === n ? `（${titles}，数据还没回来）` : pending ? `（${titles}；${pending} 条数据还没回来）` : `（${titles}）`;
   const parts: Part[] = [{ text: `还早：新定位下发了 ${n} 条${names}` }];
   if (s.unlabeled) parts.push({ text: "，" }, { text: `${s.unlabeled} 条还没标支柱`, hot: true });
   if (!s.leads.weeks) parts.push({ text: "，" }, { text: "线索还没开始记", hot: true });

@@ -46,6 +46,37 @@ const viewsAt = (w: Work, n: number): { value: number; reading: Reading } | null
   return r && typeof r.metrics.views === "number" ? { value: r.metrics.views, reading: r } : null;
 };
 
+const norm = (t: string): string => t.toLowerCase().replace(/[^\p{Script=Han}\p{L}\p{N}]/gu, "");
+/** 同一条视频：同一发布日，归一后的标题互相包含（≥6 字，同 data-rows 的 titlesSimilar 包含规则） */
+function sameVideo(a: Work, b: Work): boolean {
+  if (pubDay(a) === null || pubDay(a) !== pubDay(b)) return false;
+  const x = norm(a.title), y = norm(b.title);
+  return Math.min(x.length, y.length) >= 6 && (x.includes(y) || y.includes(x));
+}
+const autoCount = (w: Work) => w.snapshots.filter((s) => s.source !== "csv").length;
+/** a 比 b 更该当主作品：快照多；一样多时自动回流的多；再一样 = 不分高下（-0） */
+const rank = (a: Work, b: Work): number => (a.snapshots.length - b.snapshots.length) || (autoCount(a) - autoCount(b));
+
+export interface Entry { row: DataRow; work: Work | null; day: string | null }
+
+/**
+ * §J.60（跨行）：该平台的每条视频一条——行内取主作品；不同行里同一天、标题互相包含的两条作品
+ * （CSV 标题后面拼了视频描述，自动关联又没并进同一行）算同一条，留快照多的。全部作品表不受影响。
+ * 发布日：作品自己的 → 该平台的发布记录 → 行的日期。
+ */
+export function platformEntries(rows: DataRow[], platform: string): Entry[] {
+  const all = rows.flatMap((row): Entry[] => {
+    const work = mainWork(row, platform);
+    if (!work && !row.publishedOn.includes(platform)) return [];
+    return [{ row, work, day: (work && pubDay(work)) ?? row.platformDays?.[platform] ?? row.day }];
+  });
+  return all.filter((e, i) => !e.work || !all.some((o, j) => {
+    if (j === i || !o.work || !sameVideo(e.work!, o.work)) return false;
+    const r = rank(o.work, e.work!);
+    return r > 0 || (r === 0 && j < i);
+  }));
+}
+
 /** §J.60：一行在某平台有多条作品时，取快照最多的那条；一样多时自动回流的优先 */
 export function mainWork(row: DataRow, platform: string): Work | null {
   const autos = (w: Work) => w.snapshots.filter((s) => s.source !== "csv").length;
@@ -102,7 +133,7 @@ const stat = (vs: number[]): Stat => ({ value: vs.length >= MIN_SAMPLES ? median
 
 /** 该平台近 30 天发布的主作品（锚点 = 该平台最后一个数据日） */
 export function recentWorks(rows: DataRow[], platform: string): { anchor: string | null; works: Work[] } {
-  const works = rows.flatMap((r) => { const w = mainWork(r, platform); return w ? [w] : []; });
+  const works = platformEntries(rows, platform).flatMap((e) => (e.work ? [e.work] : []));
   const anchor = works.map((w) => latest(w).metricDate).sort().pop() ?? null;
   if (!anchor) return { anchor, works: [] };
   return { anchor, works: works.filter((w) => { const d = pubDay(w); return d !== null && dayDiff(anchor, d) <= 30 && dayDiff(anchor, d) >= 0; }) };
@@ -120,10 +151,10 @@ export function baseline(rows: DataRow[], platform: string): Baseline {
 
 // ── 档位（§J.61）──────────────────────────────────────────────────────────
 
-export type TierKind = "boom" | "push" | "pool" | "better" | "same" | "worse" | "testing" | "noread" | "nodata" | "thin";
+export type TierKind = "boom" | "push" | "pool" | "better" | "same" | "worse" | "testing" | "stopped" | "noread" | "nodata" | "thin";
 export const TIER_LABEL: Record<TierKind, string> = {
   boom: "多轮放量", push: "加推一档", pool: "卡在测试池", better: "明显好于平时", same: "和平时差不多", worse: "明显低于平时",
-  testing: "还在测", noread: "没有同龄读数", nodata: "数据还没回来", thin: "平时样本太少",
+  testing: "还在测", stopped: "数据停了", noread: "没有同龄读数", nodata: "数据还没回来", thin: "平时样本太少",
 };
 /** 定了档的（能进分组比较的），从高到低 */
 export const DECIDED: TierKind[] = ["boom", "push", "better", "same", "pool", "worse"];
@@ -133,13 +164,16 @@ export interface Tier { kind: TierKind; provisional: boolean }
 
 export const POOL_MAX = 2500, PUSH_MAX = 30_000;
 
-export function tierOf(w: Work | null, platform: string, base: Baseline): Tier {
+/** staleToday：该平台回流停了时传今天（北京时间）——按今天算已满 3 天却没有 D+3 = 「数据停了」，不是「还在测」 */
+export function tierOf(w: Work | null, platform: string, base: Baseline, staleToday: string | null = null): Tier {
   if (!w) return { kind: "nodata", provisional: false };
   const d7 = viewsAt(w, 7), d3 = d7 ? null : viewsAt(w, 3);
   const pick = d7 ?? d3;
   if (!pick) {
     const la = lastAge(w);
-    return { kind: la !== null && la < 3 ? "testing" : "noread", provisional: false };
+    if (la === null || la >= 3) return { kind: "noread", provisional: false };
+    const d = pubDay(w);
+    return { kind: staleToday && d && dayDiff(staleToday, d) >= 3 ? "stopped" : "testing", provisional: false };
   }
   const provisional = !d7;
   if (platform === "douyin") {
@@ -177,23 +211,25 @@ export function curveOf(w: Work, stale: boolean): CurvePart[] {
 
 // ── 回流停了（§J.64）──────────────────────────────────────────────────────
 
-export interface Stale { platform: string; lastDay: string; days: number; reason: string }
+export interface Stale { platform: string; lastDay: string; days: number; reason: string | null }
 
-/** 最后一个数据日早于今天超过 1 天，且回流状态是坏 / 警告 */
+export const STALE_PLATFORMS = ["douyin", "wechat_video", "xiaohongshu"];
+
+/** §J.64：最后一个数据日早于今天（北京时间）超过 1 天就算停了，不看回流状态；原因：回流毛病 > 回流没开 > 不写 */
 export function stalePlatforms(rows: DataRow[], pull: PullPlatformStatus[] | null, now: number): Stale[] {
-  if (!pull) return [];
   const today = shanghaiDate(now);
-  return pull.flatMap((p) => {
-    const tone = pullBadge(p).tone;
-    if (tone !== "bad" && tone !== "warn") return [];
-    const lastDay = rows.flatMap((r) => r.works.filter((w) => w.platform === p.platform).map((w) => latest(w).metricDate)).sort().pop();
+  return STALE_PLATFORMS.flatMap((platform) => {
+    const lastDay = rows.flatMap((r) => r.works.filter((w) => w.platform === platform).map((w) => latest(w).metricDate)).sort().pop();
     if (!lastDay || dayDiff(today, lastDay) <= 1) return [];
-    return [{ platform: p.platform, lastDay, days: dayDiff(today, lastDay), reason: pullHint(p) ?? pullBadge(p).text }];
+    const p = pull?.find((x) => x.platform === platform);
+    const tone = p ? pullBadge(p).tone : null;
+    const reason = p && (tone === "bad" || tone === "warn") ? pullHint(p) ?? pullBadge(p).text : p && !p.enabled ? "自动回流没开" : null;
+    return [{ platform, lastDay, days: dayDiff(today, lastDay), reason }];
   });
 }
 
 export function staleText(list: Stale[]): string {
-  return list.map((s) => `${platformLabel(s.platform)}数据停在 ${s.lastDay.slice(5)}，已经 ${s.days} 天没更新：${s.reason}`).join("；") + "。下面的数字都截至停的那天。";
+  return list.map((s) => `${platformLabel(s.platform)}数据停在 ${s.lastDay.slice(5)}，已经 ${s.days} 天没更新${s.reason ? `：${s.reason}` : ""}`).join("；") + "。下面的数字都截至停的那天。";
 }
 
 // ── 最近 10 条（§K.66）────────────────────────────────────────────────────
@@ -207,12 +243,9 @@ export interface RecentItem {
   signals: Partial<Record<SignalId, { value: number; judge: Judge }>>;
 }
 
-export function recentItems(rows: DataRow[], platform: string, base: Baseline, stale: boolean, limit = 10): RecentItem[] {
-  const cands = rows.flatMap((row) => {
-    const work = mainWork(row, platform);
-    if (!work && !row.publishedOn.includes(platform)) return [];
-    return [{ row, work, day: (work && pubDay(work)) ?? row.day }];
-  });
+/** staleToday：该平台回流停了时传今天（北京时间），否则 null */
+export function recentItems(rows: DataRow[], platform: string, base: Baseline, staleToday: string | null, limit = 10): RecentItem[] {
+  const cands = platformEntries(rows, platform);
   cands.sort((a, b) => (b.day ?? "").localeCompare(a.day ?? "") || a.row.id.localeCompare(b.row.id));
   return cands.slice(0, limit).map(({ row, work, day }) => {
     const signals: RecentItem["signals"] = {};
@@ -221,11 +254,11 @@ export function recentItems(rows: DataRow[], platform: string, base: Baseline, s
       const v = m ? signalValue(m, s.id) : null;
       if (v !== null) signals[s.id] = { value: v, judge: judge(s, v, base.signals[s.id].value) };
     }
-    return { row, work, day, tier: tierOf(work, platform, base), curve: work ? curveOf(work, stale) : [], signals };
+    return { row, work, day, tier: tierOf(work, platform, base, staleToday), curve: work ? curveOf(work, staleToday !== null) : [], signals };
   });
 }
 
-const SUMMARY_ORDER: TierKind[] = ["boom", "push", "better", "same", "pool", "worse", "testing", "noread", "thin", "nodata"];
+const SUMMARY_ORDER: TierKind[] = ["boom", "push", "better", "same", "pool", "worse", "testing", "stopped", "noread", "thin", "nodata"];
 const NAMED: TierKind[] = ["boom", "pool", "better", "worse"];
 const HOT: TierKind[] = ["pool", "worse"];
 
@@ -236,7 +269,7 @@ export function recentAnswer(items: RecentItem[]): Part[] {
   SUMMARY_ORDER.forEach((k) => {
     const hit = items.filter((i) => i.tier.kind === k);
     if (!hit.length) return;
-    const names = NAMED.includes(k) ? `（${hit.map((i) => shortTitle(i.row.title, 8)).join("、")}）` : "";
+    const names = NAMED.includes(k) ? `（${hit.map((i) => shortTitle(i.row.title, 12)).join("、")}）` : "";
     if (parts.length > 1) parts.push({ text: "，" });
     parts.push({ text: `${hit.length} 条${TIER_LABEL[k]}${names}`, hot: HOT.includes(k) });
   });

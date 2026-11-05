@@ -22,7 +22,7 @@ import { Fold } from "./DataQCard";
 import { RecentCard } from "./DataRecent";
 import { GroupsCard } from "./DataGroups";
 import { PositionCard } from "./DataPosition";
-import { availableSignals, baseline, recentItems, stalePlatforms, staleText, type Stale } from "./data-cohort";
+import { availableSignals, baseline, recentItems, shanghaiDate, stalePlatforms, staleText, type Stale } from "./data-cohort";
 import { chiefText, tierGroups } from "./data-groups";
 import {
   COVER_CAPTURE_PLATFORMS, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod,
@@ -154,11 +154,10 @@ function useDataPage() {
   return { data, err, busy, load };
 }
 
-function PlatformPanels(props: { data: DataPageData; platform: string; stale: boolean; onChanged: () => void; openEditor: (id: string) => void; openSettings: () => void; openRetro: () => void }) {
+function PlatformPanels(props: { data: DataPageData; platform: string; staleToday: string | null; onChanged: () => void; openEditor: (id: string) => void; openSettings: () => void; openRetro: () => void }) {
   const { data, platform } = props;
-  const stale = props.stale;
   const base = baseline(data.rows, platform);
-  const items = recentItems(data.rows, platform, base, stale);
+  const items = recentItems(data.rows, platform, base, props.staleToday);
   const signals = availableSignals(data.rows, platform);
   const groups = tierGroups(data.rows, platform, base);
   return (
@@ -203,7 +202,7 @@ export function ReportView(props: { openEditor: (id: string) => void; openSettin
       </div>
       {err && <p className="data-err" role="alert">刷新失败：{err}（下面是上次读到的数据）</p>}
       <PullAlert pull={pull} stale={stale} openSettings={props.openSettings} />
-      <PlatformPanels data={data} platform={tab} stale={stale.some((s) => s.platform === tab)} onChanged={load} openEditor={props.openEditor} openSettings={props.openSettings} openRetro={openLatestRetro} />
+      <PlatformPanels data={data} platform={tab} staleToday={stale.some((s) => s.platform === tab) ? shanghaiDate(now) : null} onChanged={load} openEditor={props.openEditor} openSettings={props.openSettings} openRetro={openLatestRetro} />
       {retro && <RetroView file={retro} onClose={() => setRetro(null)} />}
       <PositionCard data={data} now={now} onChanged={load} />
       <ExperimentsCard retro={retro} onOpenRetro={setRetro} retros={retros} />

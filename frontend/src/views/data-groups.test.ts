@@ -42,7 +42,7 @@ describe("K.67 起来的和卡住的", () => {
   });
   it("让总编辑读的纯文本带两张表，平时不足写样本太少", () => {
     const base = baseline(rs, "douyin");
-    const t = chiefText("douyin", recentItems(rs, "douyin", base, false), base, tierGroups(rs, "douyin", base));
+    const t = chiefText("douyin", recentItems(rs, "douyin", base, null), base, tierGroups(rs, "douyin", base));
     expect(t).toMatch(/抖音最近这批/);
     expect(t).toMatch(/还在测：D\+1 1554 → 没到/);
     expect(t).toMatch(/多轮放量 2 条：2 秒跳出 33\.5%/);
@@ -86,6 +86,12 @@ describe("K.68 / L 新定位验收", () => {
     expect(text(positionAnswer(s))).toBe("到验收日了：4 项里达标 4 项");
     const s2 = positionStats([b1], { ...m, leads: {} }, Date.parse("2026-12-04T04:00:00Z"));
     expect(text(positionAnswer(s2))).toBe("到验收日了：4 项里达标 1 项（没样本：A 拆作业 D+7、A 拆作业 31 岁+、私信线索）");
+  });
+  it("按抖音的发布日算：B站 11-02 先发、抖音 11-05 发且数据还没回来的也算下发了", () => {
+    const r = { ...row("s", "公司数据能不能给 AI？三星禁了三年", []), day: "2026-11-02", publishedOn: ["douyin", "bilibili"], platformDays: { douyin: "2026-11-05", bilibili: "2026-11-02" } };
+    const s = positionStats([r], emptyManual(), NOV6);
+    expect(s.newWorks).toHaveLength(1);
+    expect(text(positionAnswer(s))).toBe("还早：新定位下发了 1 条（公司数据能不能给 AI？…，数据还没回来），线索还没开始记");
   });
   it("只算 11-05 及之后在抖音发布的", () => {
     const s = positionStats([row("m", "m", [meeting]), row("x", "x", [million])], emptyManual(), NOV6);

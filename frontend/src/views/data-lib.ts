@@ -14,6 +14,8 @@ export interface DataRow {
   day: string | null;
   works: Work[];
   publishedOn: string[];
+  /** 各平台发布日（北京时间） */
+  platformDays?: Record<string, string>;
   link: "manual" | "auto" | "none";
   decisionId: string | null;
 }

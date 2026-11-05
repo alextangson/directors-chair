@@ -120,6 +120,7 @@ function toRow(g: Group, contents: Map<string, ContentRef>): DataRow {
     day: days[0] ?? c?.day ?? null,
     works: g.works,
     publishedOn: c ? c.platforms.filter((p) => p.published).map((p) => p.platform) : [],
+    platformDays: c ? Object.fromEntries(c.platforms.filter((p) => p.published && p.day).map((p) => [p.platform, p.day as string])) : {},
     link: !c ? "none" : g.manual ? "manual" : "auto",
     decisionId: lastDecision?.id ?? null,
   };
