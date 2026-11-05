@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { baseline, recentItems } from "./data-cohort";
 import { chiefText, groupAnswer, tierGroups } from "./data-groups";
-import { followsPer10k, pillarOf, positionAnswer, positionStats } from "./data-position";
+import { age31Reading, followsPer10kReading, pillarOf, positionAnswer, positionStats, readingTag, showTag } from "./data-position";
 import { NOV6, emptyManual, hang, jobs, meeting, million, row, snap, work } from "./data-fixtures";
 import type { DataRow } from "./data-lib";
 
@@ -87,7 +87,7 @@ describe("K.68 / L 新定位验收", () => {
     m.works.a1 = { pillar: "A", age31: 60 }; m.works.a2 = { pillar: "A", age31: 50 };
     m.works.b1 = { pillar: "B", follows: 3, views: 1000, at: "2026-11-08" };
     m.leads = { "2026-10-26": { company: 9, coop: 9, at: "x" }, "2026-11-02": { company: 3, coop: 1, at: "x" }, "2026-11-30": { company: 2, coop: 1, at: "x" } };
-    expect(followsPer10k(b1.works[0], m)).toBe(30);
+    expect(followsPer10kReading(b1.works[0], m)).toEqual({ value: 30, from: "manual", at: "2026-11-08" });
     const s = positionStats([a1, a2, b1], m, Date.parse("2026-12-03T04:00:00Z"));
     expect(s.aD7).toMatchObject({ value: 8000, met: true, sub: "A 拆作业 2 条，2 条到 D+7" });
     expect(s.aAge).toMatchObject({ value: 55, met: true });
@@ -124,3 +124,65 @@ describe("L.71 / L.73 弹层输入", async () => {
     expect(leadsPayload("1000", "1")).toMatchObject({ ok: false });
   });
 });
+
+describe("涨粉、31 岁+：回流快照优先，手填兜底（2026-11-06 起抖音自动抓）", () => {
+  const pub = "2026-11-02T10:00:00Z";
+  it("快照里有就用快照：每万播涨粉取同一条快照的涨粉 ÷ 播放；手填被盖过", () => {
+    const w = work("dy@1", "douyin", pub, [snap("2026-11-05", 8000, { follows: 40 }), snap("2026-11-06", 8347, { follows: 41, age31Plus: 59.39 })]);
+    const m = { ...emptyManual(), works: { "dy@1": { follows: 10, views: 1000, age31: 30, at: "2026-11-04" } } };
+    const f = followsPer10kReading(w, m)!;
+    expect(f).toMatchObject({ from: "auto", at: "2026-11-06" });
+    expect(f.value).toBeCloseTo((41 / 8347) * 10000, 6);
+    expect(age31Reading(w, m)).toEqual({ value: 59.39, from: "auto", at: "2026-11-06" });
+    expect(showTag(w, f)).toBe(false);
+  });
+
+  it("最新快照没有年龄（发布超 14 天不再抓）→ 用最近一条有年龄的旧快照，并挂「自动 10-30」", () => {
+    const w = work("dy@2", "douyin", "2026-10-20T10:00:00Z", [snap("2026-10-30", 9000, { follows: 50, age31Plus: 61.2 }), snap("2026-11-06", 13437, { follows: 68 })]);
+    const age = age31Reading(w, emptyManual())!;
+    expect(age).toEqual({ value: 61.2, from: "auto", at: "2026-10-30" });
+    expect(showTag(w, age)).toBe(true);
+    expect(readingTag(age)).toBe("自动 10-30");
+    expect(followsPer10kReading(w, emptyManual())).toMatchObject({ at: "2026-11-06" });
+  });
+
+  it("快照里没有才用手填；播放为 0 的快照不拿来算；什么都没有 → null", () => {
+    const w = work("dy@3", "douyin", pub, [snap("2026-11-06", 0, { follows: 0 })]);
+    const m = { ...emptyManual(), works: { "dy@3": { follows: 3, views: 1000, age31: 55, at: "2026-11-06" } } };
+    expect(followsPer10kReading(w, m)).toEqual({ value: 30, from: "manual", at: "2026-11-06" });
+    const age = age31Reading(w, m)!;
+    expect(age).toEqual({ value: 55, from: "manual", at: "2026-11-06" });
+    expect([readingTag(age), showTag(w, age)]).toEqual(["手填 11-06", true]);
+    expect(followsPer10kReading(w, emptyManual())).toBeNull();
+    expect(age31Reading(w, emptyManual())).toBeNull();
+  });
+
+  it("CSV 导入的快照标「导入」，总挂来源", () => {
+    const w = work("dy@4", "douyin", pub, [snap("2026-11-06", 2000, { follows: 4 }, "csv")]);
+    const f = followsPer10kReading(w, emptyManual())!;
+    expect([f.from, readingTag(f), showTag(w, f)]).toEqual(["import", "导入 11-06", true]);
+  });
+
+  it("新定位验收：自动和手填混着取中位数，说明写清各几条；都没有写原因", () => {
+    const nov = (k: string, snaps: ReturnType<typeof snap>[]) => row(k, k, [work(k, "douyin", "2026-11-05T02:00:00Z", snaps)]);
+    const a1 = nov("a1", [snap("2026-11-06", 900, { age31Plus: 60 })]), a2 = nov("a2", [snap("2026-11-06", 800)]);
+    const b1 = nov("b1", [snap("2026-11-06", 2000, { follows: 6 })]);
+    const m = emptyManual();
+    m.works.a1 = { pillar: "A" }; m.works.a2 = { pillar: "A", age31: 50, at: "2026-11-06" }; m.works.b1 = { pillar: "B" };
+    const s = positionStats([a1, a2, b1], m, NOV6);
+    expect(s.aAge).toEqual({ value: 55, met: true, sub: "A 拆作业 2 条，2 条有 31 岁+（自动 1、手填 1）" });
+    expect(s.bc).toEqual({ value: 30, met: true, sub: "B、C 1 条，1 条有涨粉（自动 1）" });
+    m.works.a2 = { pillar: "A" };
+    expect(positionStats([a2], m, NOV6).aAge.sub).toBe("A 拆作业 1 条，都还没有 31 岁+（回流没抓到的可以手填）");
+    expect(positionStats([], emptyManual(), NOV6).aAge.sub).toBe("还没有标 A 拆作业的作品，0 条");
+  });
+
+  it("给总编辑的文字：回流的数注明「自动」，手填的注明「手填」", () => {
+    const w = work("dy@auto", "douyin", "2026-11-02T10:00:00Z", [snap("2026-11-03", 3000), snap("2026-11-06", 8347, { follows: 41, age31Plus: 59.39 })], "auto1");
+    const rs = [row("auto1", "auto1", [w])];
+    const base = baseline(rs, "douyin");
+    const t = chiefText("douyin", recentItems(rs, "douyin", base, null), base, tierGroups(rs, "douyin", base), emptyManual());
+    expect(t.split("\n").find((l) => l.includes("「auto1」"))).toMatch(/每万播涨粉 49\.1（自动 11-06） \| 31 岁\+ 59\.4%（自动 11-06）$/);
+  });
+});
+

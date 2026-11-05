@@ -174,6 +174,29 @@ export function dayLabel(day: string | null): string {
 const SOURCE_LABELS: Record<string, string> = { csv: "CSV 导入", auto: "自动回流", paste: "手动录入" };
 export const sourceLabel = (s: string): string => SOURCE_LABELS[s] ?? s;
 
+const AGE_GAP_REASON: Record<string, string> = {
+  tab_missing: "详情页找不到「观众分析」",
+  no_response: "页面没发观众画像请求",
+  no_body: "观众画像读不出来",
+  not_visited: "没来得及打开详情页",
+  ego_timeout: "浏览器通道超时",
+  ego_unreachable: "连不上 ego lite",
+};
+
+/** 上次成功的回流里观众年龄没抓全（age_missing:<没抓到>:<要抓>:<原因码>）：那几条 31 岁+ 是空的，要看得见、可以手填 */
+export function audienceGap(r: PullPlatformStatus): string | null {
+  const m = r.lastStatus === "ok" ? r.lastAudienceError?.match(/^age_missing:(\d+):(\d+):(.*)$/) : null;
+  if (!m) return null;
+  const why = AGE_GAP_REASON[m[3]] ?? (m[3].startsWith("missing:") ? "观众画像接口变了" : m[3]);
+  return `${r.label}观众年龄 ${m[1]}/${m[2]} 条没抓到（${why}），这几条的 31 岁+ 可以手填`;
+}
+
+/** 所有开着的平台的观众年龄缺口，一句；没有 = null */
+export function audienceGaps(rows: PullPlatformStatus[] | null): string | null {
+  const gaps = (rows ?? []).filter((r) => r.enabled).flatMap((r) => audienceGap(r) ?? []);
+  return gaps.length ? gaps.join("；") : null;
+}
+
 /** §42 / §43：右上那一行的自动回流部分。problem 非空 = 这一行变红写原因 */
 export function pullLine(rows: PullPlatformStatus[] | null, err: string | null): { state: string; problem: string | null } {
   if (err) return { state: "自动回流状态读不出来", problem: `自动回流状态读不出来：${err}` };
@@ -186,6 +209,7 @@ export function pullLine(rows: PullPlatformStatus[] | null, err: string | null):
   if (refused.length) return { state, problem: refused.map((r) => `${r.label}${pullBadge(r).text}：${pullHint(r)}`).join("；") };
   if (on.length && browserUnreachable(rows)) return { state, problem: "自动回流连不上浏览器（chrome-cdp），数据停在上次" };
   const bad = on.filter((r) => { const t = pullBadge(r).tone; return t === "bad" || t === "warn"; });
-  if (!bad.length) return { state, problem: null };
-  return { state, problem: bad.map((r) => `${r.label}${pullBadge(r).text}：${pullHint(r) ?? "上次没抓成"}`).join("；") };
+  const gaps = audienceGaps(on);
+  const lines = [...bad.map((r) => `${r.label}${pullBadge(r).text}：${pullHint(r) ?? "上次没抓成"}`), ...(gaps ? [gaps] : [])];
+  return { state, problem: lines.length ? lines.join("；") : null };
 }

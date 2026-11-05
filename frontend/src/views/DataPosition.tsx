@@ -24,7 +24,7 @@ export function PositionCard(props: { data: DataPageData; now: number; onChanged
   const l = s.leads;
   return (
     <QCard q={`新定位走得对不对（${POSITIONING.start.slice(5)} 定，${POSITIONING.review.slice(5)} 验收）`} answer={positionAnswer(s)}
-      note="只算 11-05 及之后在抖音发布、标了支柱的作品。每条作品先在上面的表里标 A / B / C 或「旧定位」才能分组；31 岁+ 和涨粉要点「补后台数」手填。">
+      note="只算 11-05 及之后在抖音发布、标了支柱的作品。每条作品先在上面的表里标 A / B / C 或「旧定位」才能分组；31 岁+ 和涨粉用自动回流的数，回流没有的点「补后台数」手填。">
       <div className="goals">
         <Cell k="A 拆作业 · D+7 中位" goal={s.aD7} fmt={fmtViews} target={fmtViews(g.aD7)} />
         <Cell k="A 拆作业 · 31 岁+ 中位" goal={s.aAge} fmt={(v) => `${v.toFixed(1)}%`} target={`${g.aAge31}%`} />

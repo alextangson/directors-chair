@@ -7,7 +7,7 @@ import { Button } from "../components/Button";
 import { confirmDialog, toast } from "../ui";
 import { saveLeads, saveWorkManual } from "./board-api";
 import { latest, type ManualData, type Pillar, type Work } from "./data-lib";
-import { PILLAR_LABEL, leadsPayload, manualPayload, mondayOf, pillarOf, type ManualInput } from "./data-position";
+import { PILLAR_LABEL, age31Reading, followsPer10kReading, leadsPayload, manualPayload, mondayOf, pillarOf, type ManualInput } from "./data-position";
 import { shanghaiDate } from "./data-cohort";
 
 const stop = (e: { stopPropagation: () => void }) => e.stopPropagation();
@@ -43,6 +43,9 @@ export function ManualEditor(props: { work: Work; manual: ManualData; onChanged:
   const blank = (): ManualInput => ({ follows: "", views: String(typeof now === "number" && now > 0 ? now : ""), age31: "" });
   const [input, setInput] = useState<ManualInput>(() => ({ ...blank(), views: String(cur?.views ?? blank().views) }));
   const s = useSave(props.onChanged);
+  // 回流已经抓到的：页面优先用回流的数，这里填的只是兜底——要说清，免得填了却看不到变化
+  const none: ManualData = { works: {}, leads: {} };
+  const auto = [followsPer10kReading(props.work, none) && "涨粉", age31Reading(props.work, none) && "31 岁+"].filter(Boolean);
   const close = () => { setOpen(false); s.setErr(null); };
   const save = () => {
     const p = manualPayload(input);
@@ -68,6 +71,7 @@ export function ManualEditor(props: { work: Work; manual: ManualData; onChanged:
           {field("views", "当时播放", "大于 0 的整数")}
           {field("age31", "31 岁+（%）", cur?.age31 !== undefined ? `现在 ${cur.age31}` : "0–100，留空不改")}
           <p className="muted dm-hint">日期自动记今天。每万播涨粉 = 涨粉 ÷ 当时播放 × 10000。</p>
+          {auto.length > 0 && <p className="muted dm-hint">这条回流已经抓到{auto.join("和 ")}，页面优先用回流的数；这里填的只在回流没有时用。</p>}
           {s.err && <p className="data-err" role="alert">没存上：{s.err}</p>}
           <div className="dm-actions">
             <Button size="sm" variant="primary" disabled={s.busy} onClick={save}>{s.busy ? "保存中…" : "保存"}</Button>

@@ -86,6 +86,15 @@ describe("回流状态行（§42 / §43）", () => {
     expect(pullLine([{ ...base, platform: "douyin", label: "抖音", enabled: true, lastStatus: "needs_login" }], null).problem).toMatch(/在 ego lite 里登录抖音后台/);
     expect(pullLine(null, "boom").problem).toMatch(/boom/);
   });
+  it("观众年龄没抓全写进红字（只看上次成功的回流）；接口变了写清", () => {
+    const ok = { ...base, platform: "douyin", label: "抖音", enabled: true, lastStatus: "ok" };
+    expect(pullLine([{ ...ok, lastAudienceError: "age_missing:3:10:tab_missing" }], null).problem)
+      .toBe("抖音观众年龄 3/10 条没抓到（详情页找不到「观众分析」），这几条的 31 岁+ 可以手填");
+    expect(pullLine([{ ...ok, lastAudienceError: "age_missing:2:2:missing:age.ratio_list" }], null).problem).toMatch(/观众画像接口变了/);
+    const login = pullLine([{ ...ok, lastStatus: "needs_login", lastAudienceError: "age_missing:1:2:no_response" }], null).problem;
+    expect(login).toMatch(/登录/);
+    expect(login).not.toMatch(/观众年龄/);
+  });
   it("封面没下载成写进状态行（§I.57）", () => {
     const r = pullLine([{ ...base, platform: "douyin", label: "抖音", enabled: true, lastStatus: "ok", lastCoverError: "cover_download_failed:2/12:http_403" }], null);
     expect(r.state).toBe("自动回流已开（抖音）（抖音封面 2/12 张没下载成）");

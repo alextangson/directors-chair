@@ -1,9 +1,10 @@
 /**
- * 「新定位走得对不对」（数据页规格 §K.68、§L.72–73）：只看 11-05 及之后在抖音发布、标了支柱的作品；
- * 后台抓不到的数（31 岁+、涨粉、私信线索）来自手填。没样本就写原因，不显示 0 / NaN。全部纯函数。
+ * 「新定位走得对不对」（数据页规格 §K.68、§L.72–73）：只看 11-05 及之后在抖音发布、标了支柱的作品。
+ * 涨粉、31 岁+ 优先用回流快照（抖音 2026-11-06 起自动抓），快照里没有才用手填；私信线索只有手填。
+ * 没样本就写原因，不显示 0 / NaN。全部纯函数。
  */
 import { shortTitle, type Part } from "./data-answers";
-import { median, type DataRow, type ManualData, type Pillar, type Work } from "./data-lib";
+import { latest, median, type DataRow, type ManualData, type Pillar, type Snapshot, type Work } from "./data-lib";
 import { dayDiff, platformEntries, pubDay, readAt, shanghaiDate, type Entry } from "./data-cohort";
 
 /** 目标和日期出处：11-05 复盘报告 §3.4（新定位验收口径） */
@@ -23,10 +24,47 @@ export function pillarOf(w: Work, manual: ManualData): Pillar | null {
   return d !== null && d < POSITIONING.start ? "old" : null;
 }
 
-/** 每万播涨粉 = 手填涨粉 ÷ 手填当时播放 × 10000 */
-export function followsPer10k(w: Work, manual: ManualData): number | null {
+/** 一个读数和它从哪来：回流快照（自动 / 导入）优先，手填只在快照里没有时兜底 */
+export interface Reading { value: number; from: "auto" | "import" | "manual"; at: string | null }
+
+const FROM_LABEL: Record<Reading["from"], string> = { auto: "自动", import: "导入", manual: "手填" };
+const fromSnap = (s: Snapshot): Reading["from"] => (s.source === "auto" ? "auto" : "import");
+
+function lastSnap(w: Work, has: (m: Snapshot["metrics"]) => boolean): Snapshot | undefined {
+  for (let i = w.snapshots.length - 1; i >= 0; i -= 1) if (has(w.snapshots[i].metrics)) return w.snapshots[i];
+  return undefined;
+}
+
+/** 每万播涨粉：最近一条同时有涨粉和播放的快照（同一时刻的两个数）；快照里没有才用 手填涨粉 ÷ 手填当时播放 × 10000 */
+export function followsPer10kReading(w: Work, manual: ManualData): Reading | null {
+  const s = lastSnap(w, (m) => typeof m.follows === "number" && typeof m.views === "number" && m.views > 0);
+  if (s) return { value: ((s.metrics.follows as number) / (s.metrics.views as number)) * 10000, from: fromSnap(s), at: s.metricDate };
   const m = manual.works[w.key];
-  return m && typeof m.follows === "number" && m.views ? (m.follows / m.views) * 10000 : null;
+  return m && typeof m.follows === "number" && m.views ? { value: (m.follows / m.views) * 10000, from: "manual", at: m.at ?? null } : null;
+}
+
+/** 31 岁+：最近一条带 age31Plus 的快照（回流只抓发布 14 天内的，之后的快照没有、旧快照里有）；没有才用手填 */
+export function age31Reading(w: Work, manual: ManualData): Reading | null {
+  const s = lastSnap(w, (m) => typeof m.age31Plus === "number");
+  if (s) return { value: s.metrics.age31Plus as number, from: fromSnap(s), at: s.metricDate };
+  const m = manual.works[w.key];
+  return m && typeof m.age31 === "number" ? { value: m.age31, from: "manual", at: m.at ?? null } : null;
+}
+
+/** 来源标签，如「手填 11-06」「自动 10-30」 */
+export function readingTag(r: Reading): string {
+  return r.at ? `${FROM_LABEL[r.from]} ${r.at.slice(5)}` : FROM_LABEL[r.from];
+}
+
+/** 表格里要不要挂来源：手填 / 导入总挂；自动的只在不是这条最新快照时挂（读数旧了要看得出） */
+export function showTag(w: Work, r: Reading): boolean {
+  return r.from !== "auto" || r.at !== latest(w).metricDate;
+}
+
+/** 「（自动 2、手填 1）」 */
+function fromSummary(rs: Reading[]): string {
+  const parts = (["auto", "import", "manual"] as const).flatMap((f) => { const n = rs.filter((r) => r.from === f).length; return n ? [`${FROM_LABEL[f]} ${n}`] : []; });
+  return parts.length ? `（${parts.join("、")}）` : "";
 }
 
 /** 北京时间那一周的周一 */
@@ -57,8 +95,8 @@ export function positionStats(rows: DataRow[], manual: ManualData, now: number):
   const of = (ps: Pillar[]) => withWork.filter((w) => ps.includes(pillarOf(w, manual) as Pillar));
   const a = of(["A"]), bc = of(["B", "C"]);
   const d7 = a.flatMap((w) => { const r = readAt(w, 7); return typeof r?.metrics.views === "number" ? [r.metrics.views] : []; });
-  const age = a.flatMap((w) => { const v = manual.works[w.key]?.age31; return typeof v === "number" ? [v] : []; });
-  const fpk = bc.flatMap((w) => { const v = followsPer10k(w, manual); return v === null ? [] : [v]; });
+  const age = a.flatMap((w) => { const r = age31Reading(w, manual); return r ? [r] : []; });
+  const fpk = bc.flatMap((w) => { const r = followsPer10kReading(w, manual); return r ? [r] : []; });
   const today = shanghaiDate(now);
   const weeks = Object.entries(manual.leads).filter(([wk]) => wk >= mondayOf(POSITIONING.start));
   const company = weeks.reduce((s, [, l]) => s + l.company, 0), coop = weeks.reduce((s, [, l]) => s + l.coop, 0);
@@ -66,8 +104,9 @@ export function positionStats(rows: DataRow[], manual: ManualData, now: number):
     newWorks,
     unlabeled: withWork.filter((w) => pillarOf(w, manual) === null).length,
     aD7: goal(d7, g.aD7, a.length ? `A 拆作业 ${a.length} 条，${d7.length} 条到 D+7` : "还没有标 A 拆作业的作品，0 条到 D+7"),
-    aAge: goal(age, g.aAge31, age.length ? `${age.length} 条手填` : `要人工读后台（A 拆作业 ${a.length} 条，还没补 31 岁+）`),
-    bc: goal(fpk, g.bcFollowsPer10k, bc.length ? `B、C ${bc.length} 条，${fpk.length} 条补了涨粉` : "还没有标 B、C 的作品，0 条"),
+    aAge: goal(age.map((r) => r.value), g.aAge31, age.length ? `A 拆作业 ${a.length} 条，${age.length} 条有 31 岁+${fromSummary(age)}`
+      : a.length ? `A 拆作业 ${a.length} 条，都还没有 31 岁+（回流没抓到的可以手填）` : "还没有标 A 拆作业的作品，0 条"),
+    bc: goal(fpk.map((r) => r.value), g.bcFollowsPer10k, bc.length ? `B、C ${bc.length} 条，${fpk.length} 条有涨粉${fromSummary(fpk)}` : "还没有标 B、C 的作品，0 条"),
     leads: { company, coop, weeks: weeks.length, thisWeek: Boolean(manual.leads[mondayOf(today)]), met: weeks.length ? company >= g.leadsCompany && coop >= g.leadsCoop : null },
     reviewDue: dayDiff(today, POSITIONING.review) >= 0,
   };

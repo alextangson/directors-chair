@@ -135,6 +135,29 @@ describe("数据页状态", () => {
     expect(el.textContent).not.toContain("NaN");
   });
 
+  it("回流抓到的涨粉、31 岁+ 直接显示（最新快照不挂来源）；补后台数弹层说明手填只是兜底", async () => {
+    const w = work("douyin@auto", "douyin", "2026-11-02T10:00:00.000Z", [snap("2026-11-03", 3000), snap("2026-11-06", 8347, { follows: 41, age31Plus: 59.39 })], "两个月100万播放");
+    replies = [{ ok: true, data: page([row("ra", w.title, [w])]) }];
+    await mount();
+    const tr = [...el.querySelectorAll("tr")].find((r) => r.textContent?.includes("两个月100万播放"))!;
+    expect(tr.textContent).toContain("49.1");
+    expect(tr.textContent).toContain("59.4%");
+    expect(tr.textContent).not.toMatch(/手填 |自动 /);
+    const b = [...tr.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent === "补后台数")!;
+    await act(async () => { b.click(); });
+    expect(el.querySelector("[role=dialog]")?.textContent).toContain("这条回流已经抓到涨粉和 31 岁+，页面优先用回流的数");
+  });
+
+  it("数据停了的提示不盖住观众年龄缺口：两句都在那一行红字里", async () => {
+    pull = { ok: true, data: { platforms: [{ ...pullRow("douyin", "ok"), lastAudienceError: "age_missing:2:8:tab_missing" }] } };
+    replies = [{ ok: true, data: page() }];
+    await mount();
+    await act(async () => { await Promise.resolve(); });
+    const line = el.querySelector(".data-stale")?.textContent ?? "";
+    expect(line).toMatch(/抖音数据停在 11-02/);
+    expect(line).toContain("抖音观众年龄 2/8 条没抓到（详情页找不到「观众分析」），这几条的 31 岁+ 可以手填。");
+  });
+
   it("新定位四格没样本写原因，不显示 0", async () => {
     replies = [{ ok: true, data: page() }];
     await mount();

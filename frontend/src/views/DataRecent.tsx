@@ -1,5 +1,5 @@
 /**
- * 「最近发的，哪几条起来了」（数据页规格 §K.66）：该平台最近 10 条，同龄播放 D+1 → D+3 → D+7、档位、信号列、手填列。
+ * 「最近发的，哪几条起来了」（数据页规格 §K.66）：该平台最近 10 条，同龄播放 D+1 → D+3 → D+7、档位、信号列、涨粉与 31 岁+（回流优先、手填兜底）。
  * 数字和句子都来自 data-cohort 的纯函数；这里只排版。点标题打开稿件，点行其余位置展开各次快照。
  */
 import { Fragment, useState } from "react";
@@ -9,7 +9,7 @@ import { Snapshots } from "./DataTable";
 import { ManualEditor, PillarTag } from "./DataManual";
 import { QCard } from "./DataQCard";
 import { fmtSignal } from "./data-groups";
-import { followsPer10k, POSITIONING } from "./data-position";
+import { age31Reading, followsPer10kReading, POSITIONING, readingTag, showTag, type Reading } from "./data-position";
 import { TIER_LABEL, recentAnswer, type Baseline, type CurvePart, type RecentItem, type Signal } from "./data-cohort";
 import { dayLabel, fmtViews, type DataPageData, type ManualData, type Upcoming } from "./data-lib";
 
@@ -35,15 +35,17 @@ function Curve({ parts }: { parts: CurvePart[] }) {
   );
 }
 
-function ManualCells({ item, manual }: { item: RecentItem; manual: ManualData }) {
-  const m = item.work ? manual.works[item.work.key] : undefined;
-  const fpk = item.work ? followsPer10k(item.work, manual) : null;
+/** 每万播涨粉、31 岁+：回流快照优先，没有才用手填；手填和旧读数挂来源 */
+function FollowsAgeCells({ item, manual }: { item: RecentItem; manual: ManualData }) {
+  const w = item.work;
+  const fpk = w ? followsPer10kReading(w, manual) : null;
+  const age = w ? age31Reading(w, manual) : null;
   const g = POSITIONING.goals;
-  const tag = m?.at ? <span className="dv-prov">手填 {m.at.slice(5)}</span> : null;
+  const tag = (r: Reading) => (w && showTag(w, r) ? <span className="dv-prov">{readingTag(r)}</span> : null);
   return (
     <>
-      <td className={fpk !== null && fpk >= g.bcFollowsPer10k ? "good" : ""}>{fpk === null ? <span className="dim">—</span> : <>{fpk.toFixed(1)}{tag}</>}</td>
-      <td className={m?.age31 !== undefined && m.age31 >= g.aAge31 ? "good" : ""}>{m?.age31 === undefined ? <span className="dim">—</span> : <>{m.age31.toFixed(1)}%{tag}</>}</td>
+      <td className={fpk && fpk.value >= g.bcFollowsPer10k ? "good" : ""}>{fpk ? <>{fpk.value.toFixed(1)}{tag(fpk)}</> : <span className="dim">—</span>}</td>
+      <td className={age && age.value >= g.aAge31 ? "good" : ""}>{age ? <>{age.value.toFixed(1)}%{tag(age)}</> : <span className="dim">—</span>}</td>
     </>
   );
 }
@@ -73,7 +75,7 @@ function ItemRow({ item, signals, data, onChanged, openEditor }: RowProps) {
           const v = item.signals[s.id];
           return <td key={s.id} className={v?.judge === "good" ? "good" : v?.judge === "bad" ? "bad" : ""}>{v ? fmtSignal(s, v.value) : <span className="dim">—</span>}</td>;
         })}
-        <ManualCells item={item} manual={data.manual} />
+        <FollowsAgeCells item={item} manual={data.manual} />
       </tr>
       {open && <tr className="dv-detail"><td colSpan={5 + signals.length}><Snapshots row={row} /></td></tr>}
     </>
@@ -120,7 +122,7 @@ export function RecentCard(props: { platform: string; items: RecentItem[]; base:
         <b>都按发布后同一天比</b>：D+3 = 发布后第 3 天的累计播放，没有当天读数就用前后一天并标 ≈（指上去看实为哪天）。
         {absolute ? "档位看 D+7：测试池 < 2,500 · 加推一档 2,500–3 万 · 多轮放量 > 3 万；" : "档位看 D+7 ÷ 平时：≥1.5 倍明显好于平时，<0.67 明显低于平时；"}
         没到 D+7 先按 D+3 暂定，不满 D+3 写「还在测」。粗体 = 好于平时，红色 = 差于平时（2 秒跳出越低越好）。
-        每万播涨粉、31 岁+：自动回流抓不到，是人工读的后台数（点「补后台数」填）。点标题打开稿件，点行看各次快照。
+        每万播涨粉、31 岁+：来自自动回流（31 岁+ 目前只有抖音，只抓发布 14 天内的，之后沿用最后一次读数并标日期）；回流没有的点「补后台数」手填，标「手填」。点标题打开稿件，点行看各次快照。
         <div className="dv-next"><UpcomingNote up={props.data.upcoming} /></div>
       </>}>
       <div className="dv-scroll">

@@ -20,6 +20,8 @@ export interface PullPlatformStatus {
   lastBatchId?: string;
   /** 封面下载失败（数据页规格 §I.57），如 cover_download_failed:2/12:http_403 */
   lastCoverError?: string;
+  /** 抖音观众年龄没抓全（逐条进详情页），如 age_missing:3:10:tab_missing；列表数据照常入账 */
+  lastAudienceError?: string;
   /** 本进程没有资料库写入权、回流被拒（只在服务内存里，资料库里的 lastStatus 还是旧的） */
   writeRefusal?: { code: string; at: string };
   /** 账号级快照（第 4 期）：null = 这个平台还不能抓账号数据；{error} = 读不出 */

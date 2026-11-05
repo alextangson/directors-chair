@@ -10,7 +10,7 @@ import {
   type Baseline, type CurvePart, type RecentItem, type Signal, type SignalId, type TierKind,
 } from "./data-cohort";
 import type { DataRow, ManualData } from "./data-lib";
-import { PILLAR_LABEL, followsPer10k } from "./data-position";
+import { PILLAR_LABEL, age31Reading, followsPer10kReading, readingTag } from "./data-position";
 
 export interface Group { kind: TierKind; count: number; med: Partial<Record<SignalId, number>> }
 export interface Groups { total: number; groups: Group[]; signals: Signal[] }
@@ -77,15 +77,16 @@ function curveText(c: CurvePart[]): string {
   return c.map((p) => (p.kind === "value" ? `${p.label} ${Math.round(p.value)}${p.approx ? `（${p.approx}）` : ""}` : p.kind === "gap" ? "—" : p.kind === "stopped" ? `停在 D+${p.age}` : "没到")).join(" → ");
 }
 
-/** 回流抓不到、创始人手填的那几样（支柱、每万播涨粉、31 岁+），没填就不写 */
+/** 支柱（手标）、每万播涨粉、31 岁+（回流优先、手填兜底，都注明来源）；没有就不写 */
 function manualText(i: RecentItem, manual: ManualData | undefined): string {
-  const m = i.work && manual ? manual.works[i.work.key] : undefined;
-  if (!m || !i.work) return "";
-  const per = followsPer10k(i.work, manual!);
-  const at = m.at ? `手填 ${m.at.slice(5)}` : "手填";
-  return (m.pillar ? ` | 支柱 ${PILLAR_LABEL[m.pillar]}` : "")
-    + (per === null ? "" : ` | 每万播涨粉 ${per.toFixed(1)}（${at}）`)
-    + (typeof m.age31 === "number" ? ` | 31 岁+ ${m.age31.toFixed(1)}%（${at}）` : "");
+  if (!i.work) return "";
+  const m = manual ?? { works: {}, leads: {} };
+  const pillar = m.works[i.work.key]?.pillar;
+  const per = followsPer10kReading(i.work, m);
+  const age = age31Reading(i.work, m);
+  return (pillar ? ` | 支柱 ${PILLAR_LABEL[pillar]}` : "")
+    + (per ? ` | 每万播涨粉 ${per.value.toFixed(1)}（${readingTag(per)}）` : "")
+    + (age ? ` | 31 岁+ ${age.value.toFixed(1)}%（${readingTag(age)}）` : "");
 }
 
 export function chiefText(platform: string, items: RecentItem[], base: Baseline, g: Groups, manual?: ManualData): string {

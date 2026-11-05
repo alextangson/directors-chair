@@ -25,7 +25,7 @@ import { PositionCard } from "./DataPosition";
 import { availableSignals, baseline, recentItems, shanghaiDate, stalePlatforms, staleText, type Stale } from "./data-cohort";
 import { chiefText, tierGroups } from "./data-groups";
 import {
-  COVER_CAPTURE_PLATFORMS, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod,
+  COVER_CAPTURE_PLATFORMS, audienceGaps, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod,
   type DataPageData, type Period,
 } from "./data-lib";
 import type { PullPlatformStatus } from "../pull-lib";
@@ -55,7 +55,9 @@ function usePullStatus() {
 function PullAlert(props: { pull: ReturnType<typeof usePullStatus>; stale: Stale[]; openSettings: () => void }) {
   const { pull, stale } = props;
   const go = <button className="data-link" onClick={props.openSettings}>去设置处理 →</button>;
-  if (stale.length) return <p className="data-stale" role="alert">{staleText(stale)}{go}</p>;
+  // 别的平台停了也不能盖住观众年龄缺口（创始人的视频号回流常年关着，一盖就永远看不到）
+  const gaps = audienceGaps(pull.rows);
+  if (stale.length) return <p className="data-stale" role="alert">{staleText(stale)}{gaps ? `${gaps}。` : ""}{go}</p>;
   const problem = pullLine(pull.rows, pull.err).problem;
   return problem ? <p className="data-stale" role="alert">{problem}{go}</p> : null;
 }
