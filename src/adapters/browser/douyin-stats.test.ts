@@ -5,13 +5,17 @@
 import { readFileSync } from "node:fs";
 import { describe, it, expect } from "vitest";
 import { DOUYIN_INSPECT_SRC, DOUYIN_MANAGE_URL, DOUYIN_PLATFORM, parseDouyinItemList, protectBigIntIds, pullDouyinStats, coverUrlOf } from "./douyin-stats.js";
-import type { BrowseOutcome } from "./ego-session.js";
+import type { BrowseOutcome, VisitOutcome } from "./ego-session.js";
+import type { VisitParams } from "./ego-scripts.js";
 
 const fixture = (rel: string): string => readFileSync(new URL(`./__fixtures__/${rel}`, import.meta.url), "utf8");
 const ITEM_LIST = fixture("douyin/item-list.json");
 const LEGACY = fixture("douyin/work-list-legacy.json");
 const NOT_LOGGED_IN = fixture("douyin/not-logged-in.json");
 const DRIFT = fixture("douyin/schema-drift.json");
+/** 2026-11-06 真实 work_list 抓包（裁成 3 条）与同日详情页「观众分析」的画像响应 */
+const WORK_LIST_1106 = fixture("douyin/work-list-2026-11-06.json");
+const PORTRAIT = fixture("douyin/fans-item-portrait.json");
 const LEAK_MARKERS = ["FAKE_TOKEN_DO_NOT_LEAK", "FAKE_SECUID", "登录状态失效"];
 const LIST_URL = "https://creator.douyin.com/web/api/creator/item/list?count=20";
 const r = (body: string, status = 200) => ({ url: LIST_URL, status, body });
@@ -177,17 +181,63 @@ describe("旁听配置:只看作品管理页自己收到的列表响应,往下�
 describe("pullDouyinStats 经假会话端到端", () => {
   const session = (o: BrowseOutcome) => ({ browse: async () => o });
   const now = () => new Date(1783600000_000 + 86_400_000);
+  /** 年龄访问的假会话：记下被要求访问哪些作品，不碰 ego lite */
+  const visitor = (make: (p: Omit<VisitParams, "space">) => VisitOutcome) => {
+    const calls: Array<Omit<VisitParams, "space">> = [];
+    return { calls, session: { visit: async (p: Omit<VisitParams, "space">) => (calls.push(p), make(p)) } };
+  };
 
   it("一页列表响应 → ok;成功路径不带响应原文", async () => {
-    const res = await pullDouyinStats({ now, session: session({ pages: [{ index: 0, responses: [r(ITEM_LIST)] }], end: "no_more", gate: null }) });
+    const v = visitor(() => ({ visits: [], end: "done", gate: null }));
+    const res = await pullDouyinStats({ now, session: session({ pages: [{ index: 0, responses: [r(ITEM_LIST)] }], end: "no_more", gate: null }), audience: { session: v.session } });
     expect(res.status).toBe("ok");
     expect(res.rows.length).toBeGreaterThan(0);
     for (const m of LEAK_MARKERS) expect(JSON.stringify(res)).not.toContain(m);
   });
 
-  it("status_code:8 → needs_login,零行,错误码不带原文", async () => {
-    const res = await pullDouyinStats({ now, session: session({ pages: [{ index: 0, responses: [r(NOT_LOGGED_IN)] }], end: "no_more", gate: null }) });
+  it("status_code:8 → needs_login,零行,错误码不带原文;不再多开详情页", async () => {
+    const v = visitor(() => ({ visits: [], end: "done", gate: null }));
+    const res = await pullDouyinStats({ now, session: session({ pages: [{ index: 0, responses: [r(NOT_LOGGED_IN)] }], end: "no_more", gate: null }), audience: { session: v.session } });
     expect(res).toEqual({ status: "needs_login", rows: [], errorCode: "envelope:8" });
+    expect(v.calls).toHaveLength(0);
+  });
+
+  it("2026-11-06 真实抓包:列表带涨粉,详情页画像补上 31 岁+,一行里两样都有", async () => {
+    const at = () => new Date("2026-11-06T06:00:00Z");
+    const listUrl = "https://creator.douyin.com/janus/douyin/creator/pc/work_list?status=0&count=12&max_cursor=0";
+    const portraitUrl = "https://creator.douyin.com/janus/douyin/creator/data/fans/item/portrait?aid=2906&item_id=7702708574295739657";
+    const v = visitor((p) => ({
+      visits: p.visits.map((x) => ({ key: x.key, miss: x.key === "7702708574295739657" ? null : "no_response" as const, responses: x.key === "7702708574295739657" ? [{ url: portraitUrl, status: 200, body: PORTRAIT }] : [] })),
+      end: "done",
+      gate: null,
+    }));
+    const res = await pullDouyinStats({ now: at, session: session({ pages: [{ index: 0, responses: [{ url: listUrl, status: 200, body: WORK_LIST_1106 }] }], end: "no_more", gate: null }), audience: { session: v.session } });
+    expect(res.status).toBe("ok");
+    // 定时未发的那条（11-07 18:00）不进详情页;两条已发布的从新到旧
+    expect(v.calls[0].visits.map((x) => x.key)).toEqual(["7703451072609701120", "7702708574295739657"]);
+    const byId = new Map(res.rows.map((row) => [row.platformItemId, row.metrics]));
+    expect(byId.get("7702708574295739657")).toMatchObject({ views: 8347, follows: 41, age31Plus: 59.39 });
+    expect(byId.get("7703451072609701120")).toMatchObject({ views: 1213, follows: 2 });
+    expect(byId.get("7703451072609701120")).not.toHaveProperty("age31Plus");
+    expect(res.audienceError).toBe("age_missing:1:2:no_response");
+  });
+});
+
+describe("涨粉 follows(2026-11-06 真实 work_list:items[].metrics.subscribe_count = 后台「吸粉量」)", () => {
+  const listUrl = "https://creator.douyin.com/janus/douyin/creator/pc/work_list?status=0&count=12";
+  it("两条已发布作品逐条对上后台(41、2);定时未发的没有 metrics,不补 0", () => {
+    const parsed = parseDouyinItemList({ url: listUrl, status: 200, body: WORK_LIST_1106 });
+    if (parsed.kind !== "ok") throw new Error("应解析成功");
+    const byId = new Map(parsed.rows.map((row) => [row.platformItemId, row.metrics]));
+    expect(byId.get("7702708574295739657")?.follows).toBe(41);
+    expect(byId.get("7703451072609701120")?.follows).toBe(2);
+    expect(byId.get("7704684069887462696")).not.toHaveProperty("follows");
+  });
+
+  it("没有 subscribe_count 的旧响应不落 follows 键", () => {
+    const parsed = parseDouyinItemList(r(ITEM_LIST));
+    if (parsed.kind !== "ok") throw new Error("应解析成功");
+    for (const row of parsed.rows) expect(row.metrics).not.toHaveProperty("follows");
   });
 });
 

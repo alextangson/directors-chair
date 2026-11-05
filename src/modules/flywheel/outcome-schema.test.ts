@@ -220,3 +220,17 @@ describe("completion5s", () => {
     expect(v.needsReview).toBe(true);
   });
 });
+
+describe("age31Plus（31 岁+ 观众占比，抖音详情页画像 ×100）与 follows", () => {
+  const base = { publishedAt: "2026-11-02T10:00:00Z", metricDate: "2026-11-06" };
+  it("百分比 0-100：超出拒收", () => {
+    expect(validateOutcome({ ...base, platform: "douyin", metrics: { views: 10, age31Plus: 120 } }).ok).toBe(false);
+    expect(validateOutcome({ ...base, platform: "douyin", metrics: { views: 10, age31Plus: -1 } }).ok).toBe(false);
+    expect(validateOutcome({ ...base, platform: "douyin", metrics: { views: 8347, age31Plus: 59.39, follows: 41 } })).toEqual({ ok: true, needsReview: false, reasons: [] });
+  });
+
+  it("抖音低于 1% 是真值（抓取器自己 ×100 的），不转人工；其他平台照通用规则", () => {
+    expect(validateOutcome({ ...base, platform: "douyin", metrics: { views: 10, age31Plus: 0.5 } }).needsReview).toBe(false);
+    expect(validateOutcome({ ...base, platform: "wechat_video", metrics: { views: 10, age31Plus: 0.5 } }).needsReview).toBe(true);
+  });
+});

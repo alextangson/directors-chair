@@ -60,6 +60,8 @@ export interface PlatformPullState {
   lastBatchId?: string;
   /** 最近一次成功抓取里封面下载失败的情况（如 cover_download_failed:2/12）；数据页规格 §I.57，不静默 */
   lastCoverError?: string;
+  /** 最近一次成功抓取里抖音观众年龄没抓全的情况（如 age_missing:3:10:tab_missing）；列表数据照常入账，不静默 */
+  lastAudienceError?: string;
   /**
    * 「单平台自动尝试 ≤3 次/天」红线的当日计数锚（1 次定时 + 退避重试）。
    * 手动触发不计入——人明确要抓的时候，红线不该拦人。
@@ -144,6 +146,7 @@ function normalizePlatform(raw: unknown): PlatformPullState {
     ...(typeof r.lastRowCount === "number" ? { lastRowCount: num(r.lastRowCount) } : {}),
     ...(str(r.lastBatchId) ? { lastBatchId: str(r.lastBatchId) as string } : {}),
     ...(str(r.lastCoverError) ? { lastCoverError: str(r.lastCoverError) as string } : {}),
+    ...(str(r.lastAudienceError) ? { lastAudienceError: str(r.lastAudienceError) as string } : {}),
     autoAttemptDate: str(r.autoAttemptDate),
     autoAttemptCount: num(r.autoAttemptCount),
   };

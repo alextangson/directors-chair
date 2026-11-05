@@ -31,6 +31,13 @@
 
 来源：olo-dot-io/Uni-CLI `src/adapters/douyin/*.ts`；jackwener/OpenCLI `clis/douyin/*.js`；diamondfsd/douyin-data-analysis-skill；liuhongtao1981/HISCRM-IM-Portal 作品统计API分析。
 
+### 1.1 涨粉与观众年龄（2026-11-06 创始人后台真实抓包，已接入）
+
+- **涨粉**：`work_list` 的 `items[].metrics.subscribe_count`（字符串）。= 内容管理列表的「吸粉量」= 作品详情页「涨粉量」，两条作品逐一核对（41、2）。同一袋里还有 `unsubscribe_count`（脱粉）、`subscribe_rate`，没接。`aweme_list[].statistics` 里没有涨粉。
+- **观众年龄**：作品详情页 `creator-micro/work-management/work-detail/<作品 id>?enter_from=content`（从内容管理点作品打开的就是它）默认停在「总览」；点「观众分析」标签（`[role=tab]`，激活态 `aria-selected="true"`）后，页面自己请求 `GET /janus/douyin/creator/data/fans/item/portrait?item_id=<作品 id>`。响应 `{status_code, age:{ratio_list, tgi_list}, gender, city_level, province, career, active, new_user}`；`age.ratio_list[] = {key, value}`，key 为 `-18 / 18-23 / 24-30 / 31-40 / 41-50 / 50-`，value 是小数比例（六档和为 1），与页面年龄分布柱状图一致。31 岁+ = 后三档之和。
+- **坑**：标签一出现就点会被吞——页面还在加载总览，重渲染后回到「总览」，画像请求不发。要先停一会儿再点，并核对 `aria-selected`，没切过去就再点。
+- 抓取器：`douyin-audience.ts`（只抓最近 14 天已发布的，从新到旧最多 12 条；没抓到写 `audienceError`，详情页碰到登录/风控升级状态）。脱敏样本：`__fixtures__/douyin/work-list-2026-11-06.json`、`fans-item-portrait.json`。
+
 ## 2. 视频号 channels.weixin.qq.com
 
 全部 **POST + JSON body**，前缀 `/cgi-bin/mmfinderassistant-bin`（或 `/micro/content/cgi-bin/…`）。无签名，纯 Cookie（关键字段 `sessionid`）。

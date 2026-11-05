@@ -6,9 +6,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { EGO_PAGE_MARKER, EGO_RESULT_MARKER, EGO_SPACE_MARKER } from "./ego-scripts.js";
+import { EGO_PAGE_MARKER, EGO_RESULT_MARKER, EGO_SPACE_MARKER, EGO_VISIT_MARKER } from "./ego-scripts.js";
 import { pullWechatMpStats } from "./wechat-mp-stats.js";
-import { EgoChannelError, EgoSession, parseEgoOutput, parsePageLines, probeEgoLite, resolveEgoBinary, spawnEgoRunner, type EgoRunner } from "./ego-session.js";
+import { EgoChannelError, EgoSession, parseEgoOutput, parsePageLines, parseVisitLines, probeEgoLite, resolveEgoBinary, spawnEgoRunner, type EgoRunner } from "./ego-session.js";
 import { pullDouyinStats } from "./douyin-stats.js";
 import { pullWechatVideoStats } from "./wechat-video-stats.js";
 import { classifyThrown } from "./pull-shared.js";
@@ -227,5 +227,51 @@ describe("P2-3 结果行 ok:true 但进程异常退出 → 不算成功", () => 
         expect.objectContaining({ status: "error", code: "ego_abnormal_exit" }),
       );
     }
+  });
+});
+
+describe("EgoSession.visit — 逐条访问的通道判定", () => {
+  const ARGS = {
+    visits: [{ key: "111", url: "https://creator.douyin.com/creator-micro/work-management/work-detail/111", match: "item_id=111" }],
+    tab: { css: "[role=tab]", texts: ["观众分析"] },
+    patterns: ["/portrait"],
+    gates: {},
+    waitMs: 1, settleMs: 0, navTimeoutMs: 1, pauseMinMs: 0, pauseMaxMs: 0,
+  };
+  const visitLine = (key: string, miss: string | null = null) => `${EGO_VISIT_MARKER}${JSON.stringify({ key, miss, responses: miss ? [] : [{ url: `x?item_id=${key}`, status: 200, body: "{}" }] })}\n`;
+  const spaceLine = (id: number) => `${EGO_SPACE_MARKER}${id}\n`;
+
+  it("正常走完：每条一行，end done；不认的 miss 值当 null，同 key 去重", async () => {
+    const runner: EgoRunner = async () => out(visitLine("111") + visitLine("111") + visitLine("222", "weird") + line({ ok: true, spaceId: 1, end: "done", gate: null }));
+    const r = await new EgoSession({ label: "douyin-audience", runner }).visit(ARGS);
+    expect(r.end).toBe("done");
+    expect(r.visits.map((v) => [v.key, v.miss])).toEqual([["111", null], ["222", null]]);
+  });
+
+  it("碰到风控页 → end gate risk，已访问的条目带回", async () => {
+    const runner: EgoRunner = async () => out(visitLine("111") + line({ ok: true, spaceId: 1, end: "gate", gate: "risk" }));
+    expect(await new EgoSession({ label: "t", runner }).visit(ARGS)).toMatchObject({ end: "gate", gate: "risk", visits: [{ key: "111" }] });
+  });
+
+  it("超时被杀：已打出的条目照样用（半截行丢掉），按 spaceId 兜底关 TaskSpace", async () => {
+    const calls: string[] = [];
+    const runner: EgoRunner = async (script) => {
+      calls.push(script);
+      if (calls.length === 1) return out(spaceLine(9) + visitLine("111") + `${EGO_VISIT_MARKER}{"key":"22`, { timedOut: true, exitCode: null });
+      return out(line({ ok: true, spaceId: 9 }));
+    };
+    const r = await new EgoSession({ label: "t", runner }).visit(ARGS);
+    expect(r).toMatchObject({ end: "error", error: { status: "timeout", code: "ego_timeout" } });
+    expect(r.visits.map((v) => v.key)).toEqual(["111"]);
+    expect(calls[1]).toContain("task.finish({ keep: [] })");
+  });
+
+  it("结果行缺 end → ego_bad_output", async () => {
+    const r = await new EgoSession({ label: "t", runner: async () => out(line({ ok: true, spaceId: 1 })) }).visit(ARGS);
+    expect(r).toMatchObject({ end: "error", error: { code: "ego_bad_output" } });
+  });
+
+  it("parseVisitLines：stdout/stderr 都认", () => {
+    expect(parseVisitLines(out(visitLine("1"), { stderr: visitLine("2") })).map((v) => v.key)).toEqual(["1", "2"]);
   });
 });

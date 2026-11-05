@@ -92,11 +92,11 @@ describe("meeting_save 落库", () => {
   it("空话收获、不在可回流表的指标、D+1、缺概率都拒收，且什么都不写", async () => {
     const t = await makeTopic(f.data, "题");
     const res = await save({ expected_revision: 0, slots: [slot(t.id, {
-      payoff: "用一个历史类比看懂 FDE 热潮的局限", watch: { platform: "douyin", metric: "follows", day: 1 }, probability: undefined,
+      payoff: "用一个历史类比看懂 FDE 热潮的局限", watch: { platform: "douyin", metric: "impressions", day: 1 }, probability: undefined,
     })] });
     expect(res.ok).toBe(false);
     expect(String(res.error)).toMatch(/看懂 X/);
-    expect(String(res.error)).toMatch(/follows」不在 douyin 可回流表/);
+    expect(String(res.error)).toMatch(/impressions」不在 douyin 可回流表/);
     expect(String(res.error)).toMatch(/day 只能是 3 或 7/);
     expect(String(res.error)).toMatch(/probability/);
     expect(await readMeeting("2026-10-02", f.data)).toBeNull();

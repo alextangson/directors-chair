@@ -13,8 +13,9 @@ import type { MetricFocus } from "../retro/hypotheses.js";
 export interface PullableMetric { metric: MetricFocus; label: string; unverified?: true }
 
 /**
- * 抖音：douyin-stats.ts mapItem；原始返回（item/list 与旧路 work_list，含 fixtures 与端点文档）
- * 里没有单作品涨粉字段，所以 follows 不进表。完播率是百分比（2026-10-02 后台截图核过：长视频 0.63% 是真值）。
+ * 抖音：douyin-stats.ts mapItem；涨粉 = work_list items[].metrics.subscribe_count（2026-11-06 真实抓包与后台
+ * 「吸粉量」「涨粉量」逐条核过）。完播率是百分比（2026-10-02 后台截图核过：长视频 0.63% 是真值）。
+ * 31 岁+ 观众占比（age31Plus，douyin-audience.ts）也回流了，但不是下注口径，不进表。
  * 小红书：xhs-stats.ts；视频号：wechat-video-stats.ts mapPostRow。
  */
 export const PULLABLE_METRICS: Record<string, PullableMetric[]> = {
@@ -23,7 +24,7 @@ export const PULLABLE_METRICS: Record<string, PullableMetric[]> = {
     { metric: "shares", label: "转" }, { metric: "favorites", label: "藏" },
     { metric: "completionRate", label: "完播率" }, { metric: "completion5s", label: "5秒完播率" },
     { metric: "bounce2s", label: "2秒跳出率" }, { metric: "avgWatchSeconds", label: "平均播放时长" },
-    { metric: "fanViewShare", label: "粉丝播放占比" },
+    { metric: "fanViewShare", label: "粉丝播放占比" }, { metric: "follows", label: "涨粉" },
   ],
   xiaohongshu: [
     { metric: "views", label: "播放" }, { metric: "likes", label: "赞" }, { metric: "favorites", label: "藏" },

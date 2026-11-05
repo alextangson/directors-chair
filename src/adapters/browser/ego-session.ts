@@ -19,10 +19,13 @@ import {
   EGO_PAGE_MARKER,
   EGO_RESULT_MARKER,
   EGO_SPACE_MARKER,
+  EGO_VISIT_MARKER,
   browseScript,
   finishScript,
   pingScript,
+  visitScript,
   type BrowseParams,
+  type VisitParams,
 } from "./ego-scripts.js";
 import type { PullStatus } from "./pull-types.js";
 
@@ -225,6 +228,40 @@ export function parsePageLines(out: EgoRunOutput): CapturedPage[] {
   return pages.sort((x, y) => x.index - y.index);
 }
 
+/** 逐条访问里的一条：miss 非空 = 这一条没拿到（标签找不到 / 页面没发请求 / 读不到响应体） */
+export interface CapturedVisit {
+  key: string;
+  miss: "tab_missing" | "no_response" | "no_body" | null;
+  responses: CapturedResponse[];
+}
+
+export interface VisitOutcome {
+  visits: CapturedVisit[];
+  /** done = 全部访问完；gate = 碰到登录/风控页停手；error = 通道故障（visits 里仍是故障前已拿到的条目） */
+  end: "done" | "gate" | "error";
+  gate: "login" | "risk" | null;
+  error?: unknown;
+}
+
+const VISIT_MISSES: readonly string[] = ["tab_missing", "no_response", "no_body"];
+
+/** 每条一行；被杀时最后一行可能是半截，解析不了就丢 */
+export function parseVisitLines(out: EgoRunOutput): CapturedVisit[] {
+  const visits: CapturedVisit[] = [];
+  for (const l of out.stdout.split("\n").concat(out.stderr.split("\n"))) {
+    if (!l.startsWith(EGO_VISIT_MARKER)) continue;
+    try {
+      const v = JSON.parse(l.slice(EGO_VISIT_MARKER.length)) as CapturedVisit;
+      if (typeof v.key !== "string" || !Array.isArray(v.responses) || visits.some((x) => x.key === v.key)) continue;
+      const miss = typeof v.miss === "string" && VISIT_MISSES.includes(v.miss) ? v.miss : null;
+      visits.push({ key: v.key, miss, responses: v.responses });
+    } catch {
+      // 半截行
+    }
+  }
+  return visits;
+}
+
 /** 一次抓取的会话：一个旁听子进程 + 必要时父进程兜底关 TaskSpace */
 export class EgoSession {
   private readonly runner: EgoRunner;
@@ -273,6 +310,20 @@ export class EgoSession {
       return { pages, end: end as BrowseEnd, gate };
     } catch (err) {
       return { pages, end: "error", gate: null, error: await this.cleanupOrphan(out, err) };
+    }
+  }
+
+  /** 逐条访问：通道故障不抛，连同已拿到的条目一起交回（逐条校验由调用方做） */
+  async visit(p: Omit<VisitParams, "space">): Promise<VisitOutcome> {
+    const out = await this.runner(visitScript({ space: this.spaceName, ...p }), this.remaining());
+    try {
+      const payload = parseEgoOutput(out);
+      const visits = parseVisitLines(out);
+      if (payload.end !== "done" && payload.end !== "gate") throw new EgoChannelError("error", "ego_bad_output", "逐条访问结果缺 end");
+      const gate = payload.gate === "login" || payload.gate === "risk" ? payload.gate : null;
+      return { visits, end: payload.end, gate };
+    } catch (err) {
+      return { visits: parseVisitLines(out), end: "error", gate: null, error: await this.cleanupOrphan(out, err) };
     }
   }
 

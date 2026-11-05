@@ -16,7 +16,6 @@
  */
 import {
   PULL_PLATFORMS,
-  PULL_PLATFORM_LABELS,
   localDay,
   pickedPullPlatforms,
   readPullState,
@@ -31,6 +30,7 @@ import { assertDataDirWritable } from "../storage/storage-roots.js";
 import type { PullResult, PullStatus, TypedRow } from "../adapters/browser/pull-types.js";
 import { emitEngineEvent } from "./event-hub.js";
 import { runAccountPull, type AccountAttempt, type AccountFn } from "./account-pull.js";
+import { eventLabel } from "./metrics-pull-labels.js";
 
 /** 30 分钟一次检查：09:00 那一抓最多迟到半小时；错过（睡眠/没开服务）就在醒来后的这一检查补上 */
 export const METRICS_PULL_TICK_MS = 30 * 60_000;
@@ -62,6 +62,8 @@ export interface PullAttempt {
   persistError?: string;
   /** 同一轮顺带抓的账号级数据（只有接了账号抓取的平台有） */
   account?: AccountAttempt;
+  /** 抖音观众年龄有几条没抓到（age_missing:<没抓到>:<要抓>:<原因码>） */
+  audienceError?: string;
 }
 
 export type PullFn = () => Promise<PullResult>;
@@ -142,6 +144,7 @@ interface Landing {
   batchId?: string;
   hasMore?: boolean;
   coverError?: string;
+  audienceError?: string;
   /** 登录/风控前已拿到的行入库失败：单独记，不覆盖登录/风控状态 */
   importError?: string;
 }
@@ -175,6 +178,8 @@ export function applyPullOutcome(
     if (landing.batchId) next.lastBatchId = landing.batchId;
     if (landing.coverError) next.lastCoverError = landing.coverError;
     else delete next.lastCoverError;
+    if (landing.audienceError) next.lastAudienceError = landing.audienceError;
+    else delete next.lastAudienceError;
     return next;
   }
   // needs_login 不算失败（等人去 ego lite 登录）；risk_control 当日不再碰这家——两者都锚到次日 09:00
@@ -197,51 +202,6 @@ export function applyPullOutcome(
 }
 
 // ── 抓取执行 ─────────────────────────────────────────────────────────────────
-
-function labelOf(platform: PullPlatform): string {
-  return PULL_PLATFORM_LABELS[platform];
-}
-
-/** 登录/风控前已拿到的行（照常入账）——说清楚，不让人以为一条没进 */
-function keptNote(attempt: PullAttempt): string {
-  if (attempt.rowCount === 0) return "";
-  if (attempt.importError) return `（此前已拿到的 ${attempt.rowCount} 条入库失败：${attempt.importError}）`;
-  return `（此前已拿到的 ${attempt.rowCount} 条，入账 ${attempt.imported ?? 0} 条）`;
-}
-
-/** 成功但不完整：只拿到第 1 页 / 中途出错（已拿到的完整页照常入账）——都要看得见 */
-function partialNote(errorCode: string | undefined): string {
-  if (!errorCode) return "";
-  if (errorCode === "only_first_page") return "（只拿到第 1 页）";
-  if (errorCode.startsWith("incomplete:")) return `（没抓全：${errorCode === "incomplete:no_new_response" ? "翻页后页面没返回新数据" : "后面的翻页控件找不到"}；已拿到的页照常入账）`;
-  if (errorCode.startsWith("partial:risk_control")) return "（中途出现风控提示，已停手；已拿到的页照常入账）";
-  return `（中途出错：${errorCode}，已拿到的页照常入账）`;
-}
-
-/** 事件文案：一行人话，说清发生了什么、人要不要动手（Report 页与工作日志共用） */
-function eventLabel(attempt: PullAttempt): string {
-  const name = labelOf(attempt.platform);
-  switch (attempt.status) {
-    case "ok":
-      return `自动回流：${name} 抓回 ${attempt.rowCount} 条，入账 ${attempt.imported ?? 0} 条${partialNote(attempt.errorCode)}`;
-    case "needs_login":
-      return `${name}登录态过期——在 ego lite 里登录${name}后台，之后数据继续回流${keptNote(attempt)}`;
-    case "risk_control":
-      return `${name}触发风控，已停手，今天不再自动抓取${keptNote(attempt)}`;
-    case "browser_unreachable":
-      return "浏览器未连接（ego lite）：打开 ego lite 并保持运行，自动回流一小时后再试";
-    case "schema_changed":
-      return `${name}后台接口变了（${attempt.errorCode ?? "schema"}），本次零写入`;
-    case "timeout":
-      return `${name}抓取超时，稍后重试`;
-    default:
-      if (attempt.errorCode === "library_writer_lost" && (attempt.imported ?? 0) > 0) return `${name}已入账 ${attempt.imported} 条后失去资料库写入权（另一个导演椅服务在占用），自动回流暂停`;
-      if (attempt.errorCode === "library_writer_lost") return `${name}没抓：当前进程没有资料库写入权（另一个导演椅服务在占用），本次零写入`;
-      if (attempt.errorCode === "library_unavailable") return `${name}没抓：资料库暂时连不上，本次零写入`;
-      if (attempt.errorCode === "no_data_response") return `${name}页面没返回作品数据，本次零写入`;
-      return `${name}抓取失败：${attempt.errorCode ?? "unknown"}`;
-  }
-}
 
 /** 抓取器调用：抛错也要收敛成结构化状态码，绝不让异常穿出调度层 */
 async function callFetcher(platform: PullPlatform, opts: PullNowOptions): Promise<PullResult> {
@@ -285,6 +245,7 @@ async function land(platform: PullPlatform, result: PullResult, now: Date, opts:
     rowCount: carriesRows(result) ? result.rows.length : 0,
     ...(result.errorCode ? { errorCode: result.errorCode } : {}),
     ...(result.hasMore ? { hasMore: true } : {}),
+    ...(result.audienceError ? { audienceError: result.audienceError } : {}),
   };
   if (!carriesRows(result) || result.rows.length === 0) return base;
   const batchId = `pull-${platform}-${now.getTime()}`;
@@ -398,6 +359,7 @@ async function runPull(platform: PullPlatform, opts: PullNowOptions): Promise<Pu
     ...(landing.importError ? { importError: landing.importError } : {}),
     ...(persistError ? { persistError } : {}),
     ...(account ? { account } : {}),
+    ...(landing.audienceError ? { audienceError: landing.audienceError } : {}),
   };
   const label = persistError ? `${eventLabel(attempt)}（状态未写住，下轮会重抓）` : eventLabel(attempt);
   notifyPull(attempt, label, opts, !refusals.has(key));

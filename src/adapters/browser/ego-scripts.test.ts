@@ -3,7 +3,7 @@
  * 锁：每页一行、碰登录/风控页立刻收手、翻页控件缺失/禁用、30 天截止、3 页上限、任何路径都 finish({ keep: [] })。
  */
 import { describe, it, expect } from "vitest";
-import { EGO_PAGE_MARKER, EGO_RESULT_MARKER, browseScript, finishScript, type BrowseParams } from "./ego-scripts.js";
+import { EGO_PAGE_MARKER, EGO_RESULT_MARKER, EGO_VISIT_MARKER, browseScript, finishScript, visitScript, type BrowseParams, type VisitParams } from "./ego-scripts.js";
 import { WECHAT_VIDEO_PLATFORM as WV } from "./wechat-video-stats.js";
 
 type Fn = (...args: unknown[]) => unknown;
@@ -21,7 +21,7 @@ async function execScript(script: string, page: Record<string, unknown>, opts: {
   const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor as new (...args: string[]) => Fn;
   await new AsyncFunction("taskSpace", "console", "Buffer", script)(taskSpace, fakeConsole, Buffer);
   const pick = (m: string) => lines.filter((l) => l.startsWith(m)).map((l) => JSON.parse(l.slice(m.length)));
-  return { results: pick(EGO_RESULT_MARKER), pages: pick(EGO_PAGE_MARKER), finishes };
+  return { results: pick(EGO_RESULT_MARKER), pages: pick(EGO_PAGE_MARKER), visits: pick(EGO_VISIT_MARKER), finishes };
 }
 
 const DAY = 86_400_000;
@@ -274,6 +274,129 @@ describe("Codex 第 2 轮", () => {
 describe("finishScript", () => {
   it("关掉 TaskSpace 且不保留任何 Agent 页", async () => {
     const r = await execScript(finishScript({ space: 9 }), {});
+    expect(r.finishes).toEqual([{ keep: [] }]);
+  });
+});
+
+describe("visitScript — 逐条进详情页点「观众分析」，只认属于这一条的响应", () => {
+  const PORTRAIT = "https://creator.douyin.com/janus/douyin/creator/data/fans/item/portrait";
+  const detail = (id: string) => `https://creator.douyin.com/creator-micro/work-management/work-detail/${id}?enter_from=content`;
+  interface VSim {
+    /** 这些作品的详情页找不到「观众分析」标签 */
+    noTab?: string[];
+    /** 这些作品点了标签页面也不发画像请求 */
+    silent?: string[];
+    /** 点完第 n 次标签后弹出验证 */
+    riskAfterClicks?: number;
+    /** 第一次点击被页面重渲染吞掉（标签没切过去、也不发请求）——2026-11-06 真机现象 */
+    swallowFirstClick?: boolean;
+  }
+  function visitPage(sim: VSim) {
+    let queue: unknown[] = [];
+    let current = "";
+    let clicks = 0;
+    let challenge = "";
+    let active = false;
+    const bodies = new Map<string, string>();
+    const actions: string[] = [];
+    const page = {
+      cdp: async (method: string, params: { requestId?: string }) => (method === "Network.getResponseBody" ? { body: bodies.get(params.requestId!), base64Encoded: false } : {}),
+      events: async () => [queue, (queue = [])][0],
+      goto: async (url: string) => {
+        actions.push(`goto:${url}`);
+        current = url.split("/work-detail/")[1]?.split("?")[0] ?? "";
+        active = false;
+        return {};
+      },
+      info: async () => ({ w: 1000, h: 800 }),
+      evaluate: async (expr: string) => {
+        if (expr === "location.href") return detail(current);
+        if (expr.startsWith("((cfg) =>")) return (sim.noTab ?? []).includes(current) ? { found: false } : { found: true, disabled: false, active, x: 3, y: 4 };
+        if (expr.includes("__GATE_SCOPE__")) return { challenge, login: "" };
+        return "";
+      },
+      mouse: {
+        move: async () => void actions.push("move"),
+        wheel: async () => void actions.push("wheel"),
+        click: async () => {
+          actions.push(`click:${current}`);
+          clicks += 1;
+          if (sim.swallowFirstClick && clicks === 1) return;
+          active = true;
+          if (sim.riskAfterClicks !== undefined && clicks >= sim.riskAfterClicks) challenge = "请完成安全验证";
+          // 上一页迟到的别的作品的画像：不能被安到这一条上
+          bodies.set(`stale${clicks}`, "{\"stale\":true}");
+          queue.push({ method: "Network.responseReceived", params: { requestId: `stale${clicks}`, response: { url: `${PORTRAIT}?item_id=9999999999999999999`, status: 200 } } });
+          if ((sim.silent ?? []).includes(current)) return;
+          bodies.set(`p:${current}`, `{"status_code":0,"for":"${current}"}`);
+          queue.push({ method: "Network.responseReceived", params: { requestId: `p:${current}`, response: { url: `${PORTRAIT}?aid=2906&item_id=${current}`, status: 200 } } });
+        },
+      },
+    };
+    return { page, actions };
+  }
+  const vparams = (ids: string[], over: Partial<VisitParams> = {}): VisitParams => ({
+    space: "v",
+    visits: ids.map((id) => ({ key: id, url: detail(id), match: `item_id=${id}` })),
+    tab: { css: "[role=tab]", texts: ["观众分析"] },
+    patterns: ["/janus/douyin/creator/data/fans/item/portrait"],
+    gates: { riskText: "安全验证|滑块" },
+    waitMs: 300, settleMs: 0, navTimeoutMs: 100, pauseMinMs: 0, pauseMaxMs: 0,
+    ...over,
+  });
+  const runVisit = async (ids: string[], sim: VSim = {}, over: Partial<VisitParams> = {}) => {
+    const { page, actions } = visitPage(sim);
+    return { ...(await execScript(visitScript(vparams(ids, over)), page)), actions };
+  };
+
+  it("两条都拿到：每条一行（只含这一条的画像），先 goto 再走鼠标点标签，end done，finish 一次", async () => {
+    const r = await runVisit(["111", "222"]);
+    expect(r.visits).toEqual([
+      { key: "111", miss: null, responses: [{ url: `${PORTRAIT}?aid=2906&item_id=111`, status: 200, body: '{"status_code":0,"for":"111"}' }] },
+      { key: "222", miss: null, responses: [{ url: `${PORTRAIT}?aid=2906&item_id=222`, status: 200, body: '{"status_code":0,"for":"222"}' }] },
+    ]);
+    expect(r.actions.filter((a) => a.startsWith("goto") || a.startsWith("click"))).toEqual([`goto:${detail("111")}`, "click:111", `goto:${detail("222")}`, "click:222"]);
+    expect(r.actions.indexOf("move")).toBeLessThan(r.actions.indexOf("click:111"));
+    expect(r.results).toEqual([{ ok: true, spaceId: 42, end: "done", gate: null }]);
+    expect(r.finishes).toEqual([{ keep: [] }]);
+  });
+
+  it("第一次点击被页面重渲染吞掉（标签没切过去）→ 3 秒后再点一次，拿到画像", async () => {
+    const r = await runVisit(["111"], { swallowFirstClick: true }, { waitMs: 4_500 });
+    expect(r.actions.filter((a) => a === "click:111")).toHaveLength(2);
+    expect(r.visits).toMatchObject([{ key: "111", miss: null, responses: [{ body: '{"status_code":0,"for":"111"}' }] }]);
+  });
+
+  it("标签已经切过去、只是页面还没回数据 → 不重复点", async () => {
+    const r = await runVisit(["111"], { silent: ["111"] }, { waitMs: 3_600 });
+    expect(r.actions.filter((a) => a === "click:111")).toHaveLength(1);
+    expect(r.visits).toEqual([{ key: "111", miss: "no_response", responses: [] }]);
+  });
+
+  it("标签找不到 → 这条记 tab_missing，接着访问下一条；不点任何东西", async () => {
+    const r = await runVisit(["111", "222"], { noTab: ["111"] });
+    expect(r.visits.map((v) => [v.key, v.miss])).toEqual([["111", "tab_missing"], ["222", null]]);
+    expect(r.actions).not.toContain("click:111");
+  });
+
+  it("点了标签页面没发这一条的画像（只有别的作品迟到的）→ no_response，不拿别人的数据充数", async () => {
+    const r = await runVisit(["111"], { silent: ["111"] });
+    expect(r.visits).toEqual([{ key: "111", miss: "no_response", responses: [] }]);
+  });
+
+  it("访问完第 1 条后弹出验证 → 停手 gate risk，不再打开第 2 条", async () => {
+    const r = await runVisit(["111", "222"], { riskAfterClicks: 1 });
+    expect(r.visits.map((v) => v.key)).toEqual(["111"]);
+    expect(r.results[0]).toMatchObject({ ok: true, end: "gate", gate: "risk" });
+    expect(r.actions).not.toContain(`goto:${detail("222")}`);
+    expect(r.finishes).toEqual([{ keep: [] }]);
+  });
+
+  it("中途抛错 → 报错且只 finish 一次", async () => {
+    const { page } = visitPage({});
+    const broken = { ...page, cdp: async () => Promise.reject(new Error("Network.enable failed")) };
+    const r = await execScript(visitScript(vparams(["111"])), broken);
+    expect(r.results).toMatchObject([{ ok: false, stage: "op" }]);
     expect(r.finishes).toEqual([{ keep: [] }]);
   });
 });

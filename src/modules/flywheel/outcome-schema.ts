@@ -22,10 +22,17 @@ export interface OutcomeMetrics {
   avgWatchSeconds?: number;
   /** 粉丝播放占比，百分比 0-100（抖音 metrics.fan_view_proportion，比例串 ×100）。爆款可低于 1% */
   fanViewShare?: number;
+  /**
+   * 31 岁及以上观众占比，百分比 0-100。抖音作品详情页「观众分析」的年龄分布
+   * （/janus/douyin/creator/data/fans/item/portrait 的 age.ratio_list，31-40 + 41-50 + 50- 三档比例之和 ×100，
+   * 2026-11-06 真实抓包核过与页面柱状图一致）。新定位看中小企业老板，这是受众对不对的直接读数
+   */
+  age31Plus?: number;
   likes?: number;
   comments?: number;
   shares?: number;
   favorites?: number;
+  /** 涨粉。抖音 = metrics.subscribe_count（后台列表「吸粉量」、详情页「涨粉量」，2026-11-06 核过）；视频号 = followCount */
   follows?: number;
 }
 
@@ -72,14 +79,16 @@ const RATE_METRICS = [
   ["coverClickRate", "封面点击率"],
   ["bounce2s", "2秒跳出率"],
   ["fanViewShare", "粉丝播放占比"],
+  ["age31Plus", "31岁+观众占比"],
 ] as const;
 
 /**
  * 抖音完播率低于 1% 是真实值，不是量纲错（2026-10-02 创始人后台截图：6 分 14 秒长视频完播率 0.63%，
  * 同一条 5 秒完播 26.56%）——长视频的完播率天然很低，不再按「疑似小数比例」转人工。
  * 粉丝播放占比同理：爆款主要靠推荐流，粉丝占比 0.4% 是真值（2026-10-10 数据分析核过）。
+ * 31 岁+ 占比只来自自动回流（抓取器自己把画像比例 ×100，CSV 没有这一列），低于 1% 也是真值。
  */
-const DOUYIN_SUB_ONE_REAL = new Set<string>(["completionRate", "fanViewShare"]);
+const DOUYIN_SUB_ONE_REAL = new Set<string>(["completionRate", "fanViewShare", "age31Plus"]);
 function subOneIsReal(platform: string | undefined, key: string): boolean {
   return DOUYIN_SUB_ONE_REAL.has(key) && !!platform && normalizePlatform(platform) === "douyin";
 }

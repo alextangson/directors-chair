@@ -47,4 +47,9 @@ export interface PullResult {
   hasMore?: boolean;
   /** 实际拿到并通过校验的页数（旁听翻页） */
   pages?: number;
+  /**
+   * 抖音观众年龄（逐条进详情页）有几条没抓到：`age_missing:<没抓到>:<要抓>:<第一个原因码>`。
+   * 列表行照常入账，这一项只说明哪些行缺 age31Plus、为什么——不吞（回流状态与工作日志可见）。
+   */
+  audienceError?: string;
 }

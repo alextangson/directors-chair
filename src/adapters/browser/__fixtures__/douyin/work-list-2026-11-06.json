@@ -1,0 +1,129 @@
+{
+  "_fixture_note": "2026-11-06 创始人后台真实抓包（/janus/douyin/creator/pc/work_list），裁成 3 条：两条已发布作品的 items[].metrics 原样保留（含 subscribe_count = 后台列表「吸粉量」/详情页「涨粉量」，7702708574295739657 详情页核对为 41），一条定时未发的作品只在 aweme_list。aweme 只留解析用到的字段，item_id 是原文里被截位的数字。",
+  "status_code": 0,
+  "has_more": true,
+  "max_cursor": 1792144800000,
+  "aweme_list": [
+    {
+      "aweme_id": "7702708574295739657",
+      "item_id": 7702708574295739000,
+      "desc": "两个月100万播放，背后就我一个人加AI 两个月，二十多条视频，全网100万播放。剪辑、配乐、封面和多平台发布，我把这些工作交给了自己开源的导演台。AI负责执行，最后的判断仍然由人来做。你最想先交给AI的是哪一项？ #AI #AI工具 #个人创作者 #内容创作 #导演台",
+      "item_title": "两个月100万播放，背后就我一个人加AI",
+      "create_time": 1793613600,
+      "statistics": {
+        "aweme_id": "7702708574295739657",
+        "collect_count": 131,
+        "comment_count": 7,
+        "digg_count": 147,
+        "forward_count": 0,
+        "live_watch_count": 0,
+        "play_count": 8347,
+        "share_count": 16
+      }
+    },
+    {
+      "aweme_id": "7703451072609701120",
+      "item_id": 7703451072609701000,
+      "desc": "三星禁了三年的AI，为什么又放开？ 公司想用 AI，又担心客户资料外泄。三星曾限制外部 AI，后来在手机和家电业务开放企业工具。关键不只是禁不禁，而是员工走哪个入口、数据如何分级。你们公司现在用的是公司账号还是个人账号？ #企业AI  #数据安全  #人工智能  #AI工具  #vibe知识大赏   @抖音科技",
+      "item_title": "三星禁了三年的AI，为什么又放开？",
+      "create_time": 1793872800,
+      "statistics": {
+        "aweme_id": "7703451072609701120",
+        "collect_count": 2,
+        "comment_count": 0,
+        "digg_count": 12,
+        "forward_count": 0,
+        "live_watch_count": 0,
+        "play_count": 1213,
+        "share_count": 0
+      }
+    },
+    {
+      "aweme_id": "7704684069887462696",
+      "item_id": 7704684069887462000,
+      "desc": "ChatGPT公司连更28天：Codex到底更新了什么？ OpenAI 的 Codex 连续 28 天上新、重置额度，这个 flag 最后兑现了吗？这期把新功能、额度变化，以及与 Claude Code 的竞争放在一起复盘。额度能留住用户，还是更强的模型才能？你现在主力用 Codex 还是 Claude Code？#vibe知识大赏  @抖音科技 #ChatGPT #抖音精选App征稿中  #Codex #人工智能",
+      "item_title": "ChatGPT公司连更28天：Codex到底更新了什么？",
+      "create_time": 1794045600,
+      "statistics": {
+        "aweme_id": "7704684069887462696",
+        "collect_count": 0,
+        "comment_count": 0,
+        "digg_count": 0,
+        "forward_count": 0,
+        "live_watch_count": 0,
+        "play_count": 0,
+        "share_count": 0
+      }
+    }
+  ],
+  "items": [
+    {
+      "id": "7703451072609701120",
+      "description": "三星禁了三年的AI，为什么又放开？ 公司想用 AI，又担心客户资料外泄。三星曾限制外部 AI，后来在手机和家电业务开放企业工具。关键不只是禁不禁，而是员工走哪个入口、数据如何分级。你们公司现在用的是公司账号还是个人账号？ #企业AI  #数据安全  #人工智能  #AI工具  #vibe知识大赏   @抖音科技",
+      "create_time": 1793872800,
+      "metrics": {
+        "avg_view_proportion": "0.052107",
+        "avg_view_second": "19.378852",
+        "bounce_rate_2s": "0.384946",
+        "comment_count": "0",
+        "comment_rate": "0.000000",
+        "completion_rate": "0.011102",
+        "completion_rate_5s": "0.339785",
+        "cover_click_rate": "0.081081",
+        "cover_show": "37",
+        "danmaku_count": "0",
+        "dislike_count": "1",
+        "dislike_rate": "0.000824",
+        "download_count": "0",
+        "fan_view_proportion": "0.061006",
+        "favorite_count": "2",
+        "favorite_rate": "0.001649",
+        "homepage_visit_count": "0",
+        "like_count": "12",
+        "like_rate": "0.009893",
+        "share_count": "0",
+        "share_rate": "0.000000",
+        "subscribe_count": "2",
+        "subscribe_rate": "0.001649",
+        "unsubscribe_count": "0",
+        "unsubscribe_rate": "0.000000",
+        "view_count": "1213"
+      },
+      "type": 5
+    },
+    {
+      "id": "7702708574295739657",
+      "description": "两个月100万播放，背后就我一个人加AI 两个月，二十多条视频，全网100万播放。剪辑、配乐、封面和多平台发布，我把这些工作交给了自己开源的导演台。AI负责执行，最后的判断仍然由人来做。你最想先交给AI的是哪一项？ #AI #AI工具 #个人创作者 #内容创作 #导演台",
+      "create_time": 1793613600,
+      "metrics": {
+        "avg_view_proportion": "0.036692",
+        "avg_view_second": "11.847099",
+        "bounce_rate_2s": "0.384928",
+        "comment_count": "7",
+        "comment_rate": "0.000839",
+        "completion_rate": "0.008708",
+        "completion_rate_5s": "0.325170",
+        "cover_click_rate": "0.201342",
+        "cover_show": "149",
+        "danmaku_count": "0",
+        "dislike_count": "1",
+        "dislike_rate": "0.000120",
+        "download_count": "0",
+        "fan_view_proportion": "0.026956",
+        "favorite_count": "131",
+        "favorite_rate": "0.015694",
+        "homepage_visit_count": "1045",
+        "like_count": "147",
+        "like_rate": "0.017611",
+        "share_count": "16",
+        "share_rate": "0.001917",
+        "subscribe_count": "41",
+        "subscribe_rate": "0.004912",
+        "unsubscribe_count": "0",
+        "unsubscribe_rate": "0.000000",
+        "view_count": "8347"
+      },
+      "type": 5
+    }
+  ]
+}

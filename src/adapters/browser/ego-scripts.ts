@@ -100,14 +100,13 @@ const FIND_NEXT_FN = `(cfg) => {
   if (off(hit) || off(hit.parentElement)) return { found: true, disabled: true };
   hit.scrollIntoView({ block: 'center' });
   const r = hit.getBoundingClientRect();
-  return { found: true, disabled: false, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+  return { found: true, disabled: false, active: hit.getAttribute('aria-selected') === 'true', x: r.x + r.width / 2, y: r.y + r.height / 2 };
 }`;
 
 const BROWSE_HELPERS = `      const page = task.page("p1");
       const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       const rand = (a, b) => a + Math.random() * (b - a);
       const pause = () => sleep(rand(P.pauseMinMs, P.pauseMaxMs));
-      const inspect = (0, eval)("(" + P.inspectSrc + ")");
       const rx = (s) => (s ? new RegExp(s, "i") : null);
       const G = { loginUrl: rx(P.gates.loginUrl), riskUrl: rx(P.gates.riskUrl), loginText: rx(P.gates.loginText), riskText: rx(P.gates.riskText) };
       const seen = new Set();
@@ -227,6 +226,7 @@ const BROWSE_MAIN = `      // 每次点菜单前都重新看一眼 URL 与验证
         }
         return (await gate(true)) || "entry_missing";
       };
+      const inspect = (0, eval)("(" + P.inspectSrc + ")");
       await page.cdp("Network.enable", {});
       await page.events();
       await page.goto(P.url, { waitUntil: "domcontentloaded", timeout: P.navTimeoutMs }).catch(() => {});
@@ -287,6 +287,96 @@ export interface BrowseParams {
  */
 export function browseScript(p: BrowseParams): string {
   const body = [BROWSE_HELPERS, BROWSE_WAIT, BROWSE_MAIN].join("\n").replace(JSON.stringify("__PAGE__"), JSON.stringify(EGO_PAGE_MARKER));
+  return wrap(p, body, { finishOnError: true, finishAlways: true });
+}
+
+/** 逐条访问时每访问完一条打一行：子进程之后出错 / 被杀，已拿到的条目父进程照样能用 */
+export const EGO_VISIT_MARKER = "__AUTOCREW_EGO_VISIT__";
+
+const VISIT_MAIN = `      const findTab = async () => {
+        const hit = await findControl(P.tab).catch(() => null);
+        return hit && hit.found && !hit.disabled ? hit : null;
+      };
+      // 进页 → 等标签出现 → 像人一样先看一会儿再点（2026-11-06 真机：标签一出现就点，页面还在加载总览，
+      // 重渲染后又回到「总览」，画像请求根本不发）→ 等属于这一条的响应；点了没切过去（aria-selected 不是 true）就再点，最多 3 次
+      const openTabAndWait = async (v) => {
+        const deadline = Date.now() + P.waitMs;
+        let seen = null;
+        while (!seen && Date.now() < deadline) {
+          const g = await gate(false);
+          if (g) return { gate: g };
+          seen = await findTab();
+          if (!seen) await sleep(500);
+        }
+        if (!seen) return { gate: await gate(true), miss: "tab_missing", responses: [] };
+        await pause();
+        const first = await findTab();
+        if (!first) return { gate: await gate(true), miss: "tab_missing", responses: [] };
+        await clickAt(first);
+        // 点完才开始等响应（单独计时）：找标签、停顿、挪鼠标花掉的时间不能算进等数据的预算里
+        const mine = () => pending.filter((x) => x.url.includes(v.match));
+        const respDeadline = Date.now() + P.waitMs;
+        let clicks = 1;
+        let lastClick = Date.now();
+        collect(await page.events());
+        while (mine().length === 0 && Date.now() < respDeadline) {
+          await sleep(250);
+          collect(await page.events());
+          if (mine().length > 0 || clicks >= 3 || Date.now() - lastClick < 3000) continue;
+          const again = await findTab();
+          if (again && !again.active) { await clickAt(again); clicks += 1; lastClick = Date.now(); }
+        }
+        if (mine().length === 0) return { gate: await gate(true), miss: "no_response", responses: [] };
+        await sleep(P.settleMs);
+        collect(await page.events());
+        const responses = [];
+        for (const x of mine()) {
+          const body = await readBody(x.requestId);
+          if (body !== null) responses.push({ url: x.url, status: x.status, body });
+        }
+        pending.splice(0);
+        return { gate: null, miss: responses.length ? null : "no_body", responses };
+      };
+      await page.cdp("Network.enable", {});
+      await page.events();
+      for (let i = 0; i < P.visits.length; i += 1) {
+        const v = P.visits[i];
+        if (i > 0) {
+          await pause();
+          const before = await gate(true);
+          if (before) return { end: "gate", gate: before };
+        }
+        collect(await page.events());
+        pending.splice(0);
+        await page.goto(v.url, { waitUntil: "domcontentloaded", timeout: P.navTimeoutMs }).catch(() => {});
+        const got = await openTabAndWait(v);
+        if (got.gate) return { end: "gate", gate: got.gate };
+        console.log(${JSON.stringify("__VISIT__")} + JSON.stringify({ key: v.key, miss: got.miss, responses: got.responses }));
+      }
+      return { end: "done", gate: null };`;
+
+/** 逐条访问的参数：每条一个官方页面地址，进页后点同一个标签，旁听属于这一条的响应 */
+export interface VisitParams {
+  space: string;
+  /** match：响应地址里必须含的片段（如 `item_id=<作品 id>`），防止把上一页迟到的响应安到这一条上 */
+  visits: Array<{ key: string; url: string; match: string }>;
+  tab: { css: string; texts: string[] };
+  patterns: string[];
+  gates: BrowseParams["gates"];
+  /** 每条从进页到拿到响应的上限 */
+  waitMs: number;
+  settleMs: number;
+  navTimeoutMs: number;
+  pauseMinMs: number;
+  pauseMaxMs: number;
+}
+
+/**
+ * 逐条访问（抖音作品详情页「观众分析」）：一个子进程按顺序打开每条作品的官方页面、点标签、旁听页面自己收到的响应。
+ * 每条之间随机停 pauseMin–pauseMax；碰到登录页 / 风控页立刻收手（不绕过），任何路径都 finish({ keep: [] })。
+ */
+export function visitScript(p: VisitParams): string {
+  const body = [BROWSE_HELPERS, BROWSE_WAIT, VISIT_MAIN].join("\n").replace(JSON.stringify("__VISIT__"), JSON.stringify(EGO_VISIT_MARKER));
   return wrap(p, body, { finishOnError: true, finishAlways: true });
 }
 

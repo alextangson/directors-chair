@@ -607,6 +607,33 @@ describe("顺手抓封面（数据页规格 §I.57）", () => {
   });
 });
 
+describe("抖音观众年龄没抓全（age_missing）：列表照常入账，缺口记进状态、写进工作日志", () => {
+  it("ok + audienceError → 状态 lastAudienceError，事件文案说清几条、为什么", async () => {
+    await seed("douyin");
+    const emit = vi.fn(async () => ({ ts: NOW.toISOString(), role: "analyst" as const, kind: "metrics_pull", label: "x" }));
+    const attempt = await pullPlatformNow("douyin", {
+      ...deps({ registry: { douyin: async () => ({ ...okResult(), audienceError: "age_missing:3:10:tab_missing" }) }, emit }),
+      dataDir: dir,
+    });
+    expect(attempt).toMatchObject({ status: "ok", audienceError: "age_missing:3:10:tab_missing" });
+    expect((await stateOf("douyin")).lastAudienceError).toBe("age_missing:3:10:tab_missing");
+    const label = (emit.mock.calls[0] as unknown as [{ label: string }])[0].label;
+    expect(label).toContain("观众年龄 3/10 条没抓到：详情页找不到「观众分析」标签");
+  });
+
+  it("接口变了的原因码原样说出来；下次全抓到就清掉旧的缺口", async () => {
+    await seed("douyin", { lastAudienceError: "age_missing:1:2:no_response" });
+    const emit = vi.fn(async () => ({ ts: NOW.toISOString(), role: "analyst" as const, kind: "metrics_pull", label: "x" }));
+    await pullPlatformNow("douyin", {
+      ...deps({ registry: { douyin: async () => ({ ...okResult(), audienceError: "age_missing:2:2:missing:age.ratio_list" }) }, emit }),
+      dataDir: dir,
+    });
+    expect((emit.mock.calls[0] as unknown as [{ label: string }])[0].label).toContain("观众年龄 2/2 条没抓到：观众画像接口变了（missing:age.ratio_list）");
+    await pullPlatformNow("douyin", { ...deps({ registry: { douyin: async () => okResult() } }), dataDir: dir });
+    expect((await stateOf("douyin")).lastAudienceError).toBeUndefined();
+  });
+});
+
 describe("入库到一半失去写入权（行已落盘）", () => {
   const partial = () => new PartialImportError(report({ imported: 1 }), new Error("library_writer_lost: x"));
 

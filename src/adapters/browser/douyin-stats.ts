@@ -13,6 +13,7 @@ import type { PullResult, TypedRow } from "./pull-types.js";
 import { assign, envelopeOf, failure, firstString, idOf, isRecord, isoFromSeconds, protectLongNumbers, schemaChanged } from "./pull-shared.js";
 import { runPassivePull, type PageParse, type PassivePlatform, type PassivePullOptions } from "./passive-pull.js";
 import { LOGIN_TEXT_COMMON, RISK_TEXT_COMMON, RISK_URL_COMMON } from "./gates.js";
+import { attachDouyinAudience, type AudienceOptions } from "./douyin-audience.js";
 
 /** 作品管理页:页面自己会去打列表接口,我们只旁听 */
 export const DOUYIN_MANAGE_URL = "https://creator.douyin.com/creator-micro/content/manage";
@@ -62,6 +63,8 @@ function mapItem(base: Bag, metricBags: Bag[]): TypedRow {
   assign(metrics, "bounce2s", pick("bounce_rate_2s"));
   assign(metrics, "avgWatchSeconds", pick("avg_view_second"));
   assign(metrics, "fanViewShare", pick("fan_view_proportion"));
+  // 后台列表「吸粉量」= 详情页「涨粉量」（2026-11-06 两条作品逐一核对：41、2）；只在 items[].metrics 里
+  assign(metrics, "follows", pick("subscribe_count"));
   const id = douyinItemId(base);
   const coverUrl = coverUrlOf(base);
   return {
@@ -177,7 +180,11 @@ export const DOUYIN_PLATFORM: PassivePlatform = {
  * | 等不到列表响应,页面是登录墙 / 风控页 | `needs_login` / `risk_control` |
  * | 等不到列表响应,也不是登录墙 | `error`(`no_data_response`) |
  * | 其余(通道故障、超时、中途出错、翻页)见 passive-pull.judgeBrowse | |
+ *
+ * 列表 `ok` 之后再逐条进详情页补观众年龄（douyin-audience.ts）：没抓到的写进 `audienceError`，状态不变；
+ * 详情页碰到登录/风控才把状态升级成 `needs_login` / `risk_control`（列表行照样带上）。
  */
-export function pullDouyinStats(opts: PassivePullOptions = {}): Promise<PullResult> {
-  return runPassivePull(DOUYIN_PLATFORM, opts);
+export async function pullDouyinStats(opts: PassivePullOptions & { audience?: AudienceOptions } = {}): Promise<PullResult> {
+  const list = await runPassivePull(DOUYIN_PLATFORM, opts);
+  return attachDouyinAudience(list, { now: opts.now, runner: opts.runner, ...opts.audience });
 }
