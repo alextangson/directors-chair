@@ -108,3 +108,18 @@
 .hm .delta.down { color: var(--hot); }
 .hm .acct .spark { color: var(--ink); }
 .hm .y.stale { margin-bottom: 4px; }
+
+/* 第四批 §P.92：掉线的一格 = 灰数字 + 一行「⚠ 要重新登录 · 去登录」，原因悬停 */
+.hm .login-cell .warn { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: var(--fs-sm); color: var(--hot); }
+.hm .login-cell .warn .hm-tip { display: inline-flex; align-items: center; gap: 6px; }
+.hm .login-cell .go { margin-left: auto; font-size: var(--fs-sm); font-weight: 600; color: var(--hot); white-space: nowrap; }
+.hm .login-cell .go:disabled { color: var(--muted); }
+.hm .perf-top .ic { color: var(--muted); }
+
+/* §N.82 悬停层：悬停或键盘聚焦都显示，Esc 失焦收起 */
+.hm .hm-tip { position: relative; display: inline-flex; align-items: center; gap: 6px; outline-offset: 2px; cursor: help; }
+.hm .hm-tip::after { content: attr(data-tip); position: absolute; left: 0; top: calc(100% + 6px); z-index: 20; width: max-content; max-width: 280px;
+  padding: 8px 10px; border-radius: 6px; background: var(--ink); color: var(--card); font-size: var(--fs-xs); line-height: 16px; font-weight: 400;
+  white-space: normal; pointer-events: none; opacity: 0; visibility: hidden; transition: opacity 150ms; }
+.hm .hm-tip:hover::after, .hm .hm-tip:focus-visible::after { opacity: 1; visibility: visible; }
+.hm .sec-h .hm-tip.r::after { left: auto; right: 0; }

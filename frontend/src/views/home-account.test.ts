@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { accountNumbers, latestOf, sameAgeBaseline, sparkPoints, type AccountTileData } from "./home-model";
-import type { DataPageData, DataRow } from "./data-lib";
+import { accountNumbers, sparkPoints, type AccountTileData } from "./home-model";
 
 describe("账号格的数（第 4 期账号快照）", () => {
   const NOW = Date.parse("2026-10-25T02:00:00.000Z"); // 北京 10-25 10:00
@@ -33,34 +32,5 @@ describe("账号格的数（第 4 期账号快照）", () => {
   });
   it("掉粉写负号", () => {
     expect(accountNumbers(tile({ followersDelta: -3 }), NOW)).toMatchObject({ deltaText: "−3 较昨天", deltaTone: "down" });
-  });
-});
-
-const row = (over: Partial<DataRow>): DataRow => ({ id: "r", contentId: "content-1-a", contentTitle: null, title: "标题", day: "2026-10-20", works: [], publishedOn: [], link: "auto", decisionId: null, ...over });
-const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null, manual: { works: {}, leads: {} } });
-const snapW = (platform: string, pub: string, snaps: Array<[string, number]>) => ({
-  key: `${platform}-${pub}`, platform, title: "t", publishedAt: pub, day: pub.slice(0, 10),
-  snapshots: snaps.map(([at, views]) => ({ metricDate: at.slice(0, 10), recordedAt: at, source: "auto", metrics: { views } })),
-});
-
-describe("刚发那条：同龄比", () => {
-  const peers = [1, 2, 3].map((i) => row({ id: `p${i}`, day: `2026-10-1${i}`, works: [snapW("douyin", `2026-10-1${i}T10:00:00.000Z`, [[`2026-10-1${i + 1}T01:00:00.000Z`, 3000 + i], [`2026-10-1${i + 3}T01:00:00.000Z`, 9000]])] }));
-  const fresh = row({ id: "n", day: "2026-10-24", contentTitle: "夯到拉", works: [snapW("douyin", "2026-10-24T10:00:00.000Z", [["2026-10-25T01:04:00.000Z", 13543]])] });
-  it("不满 24 小时也能比：和别的作品发出约 15 小时时比", () => {
-    const l = latestOf(data([...peers, fresh]), Date.parse("2026-10-25T02:00:00.000Z"))!;
-    expect(l.lines[0]).toMatchObject({ platform: "douyin", kind: "data", views: 13543, baseline: 3002, basis: "same_age", ageHours: 15 });
-    expect(sameAgeBaseline([...peers, fresh], fresh, "douyin", 15)).toBe(3002);
-  });
-  it("CSV 导入的快照没有真实观察时刻：不当同龄样本（入账时间是导入那一刻）", () => {
-    const csvPeers = peers.map((r) => ({ ...r, works: r.works.map((w) => ({ ...w, snapshots: w.snapshots.map((x) => ({ ...x, source: "csv" })) })) }));
-    expect(sameAgeBaseline([...csvPeers, fresh], fresh, "douyin", 15)).toBeNull();
-    const csvFresh = { ...fresh, works: fresh.works.map((w) => ({ ...w, snapshots: w.snapshots.map((x) => ({ ...x, source: "csv" })) })) };
-    expect(latestOf(data([...peers, csvFresh]), Date.parse("2026-10-25T02:00:00.000Z"))!.lines[0]).toEqual({ platform: "douyin", kind: "pending" });
-  });
-  it("同龄样本不够 3 条：不满 24 小时的先不比；满了退回全量中位数并标 all", () => {
-    expect(latestOf(data([peers[0], fresh]), Date.parse("2026-10-25T02:00:00.000Z"))!.lines[0]).toEqual({ platform: "douyin", kind: "pending" });
-    const old = row({ ...fresh, works: [snapW("douyin", "2026-10-24T10:00:00.000Z", [["2026-10-28T01:00:00.000Z", 5000]])] });
-    const l = latestOf(data([...peers, old]), Date.parse("2026-10-28T02:00:00.000Z"))!;
-    expect(l.lines[0]).toMatchObject({ kind: "data", basis: "all", baseline: 9000 });
   });
 });

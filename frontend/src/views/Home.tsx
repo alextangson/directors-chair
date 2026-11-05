@@ -21,9 +21,10 @@ import { openInEgo } from "../ego-open";
 import { PGlyph, StagePie } from "./pipeline-glyphs";
 import { COLUMN_PROGRESS, type PipelineData } from "./pipeline-model";
 import type { DataPageData } from "./data-lib";
-import { fmtViews } from "./data-lib";
+import { fmtCompact, fmtExact } from "../num-format";
+import { Icon } from "../components/Icon";
 import {
-  accountCells, accountNumbers, askBlocked, askOutcome, dateEyebrow, enabledPlatforms, glanceOf, latestOf, shortTime, sparkPoints,
+  accountCells, accountNumbers, askBlocked, askOutcome, dateEyebrow, enabledPlatforms, glanceOf, latestOf, shortTime,
   type AccountCell, type AccountTileData, type AskOutcome, type Latest, type PerfLine,
 } from "./home-model";
 import "./pipeline.css";
@@ -73,7 +74,7 @@ export function Home(props: { inbox?: string; inboxTypes?: string[]; openPipelin
   // 同旧看板：首页默认收起总编辑（§28），离开回到偏好；交给总编辑时 App 会再展开
   useEffect(() => requestDockCollapsed(), []);
   const now = Date.now();
-  const latest = latestOf(d.report.data, now);
+  const latest = latestOf(d.report.data, now, d.pull.data?.platforms ?? null);
   const shown = d.platforms.data ? enabledPlatforms(d.platforms.data) : null;
   const shownSet = new Set([...(shown?.main ?? []), ...(shown?.later ?? [])]);
   // 第 1 期的登录提醒：在账号格里就地说；没进账号格的平台（没勾运营但开着回流）仍用原来的提醒条
@@ -106,7 +107,7 @@ export function Home(props: { inbox?: string; inboxTypes?: string[]; openPipelin
 // ── 账号 ───────────────────────────────────────────────────────────────────
 
 function Accounts(p: { shown: { main: string[]; later: string[] } | null; d: HomeData; reload: () => Promise<void> }) {
-  const head = <div className="sec-h"><h2>账号</h2><span className="sub">粉丝 · 较昨天 · 昨天的播放 / 阅读</span></div>;
+  const head = <div className="sec-h"><h2>账号</h2><span className="sub">粉丝 · 较昨天</span></div>;
   if (p.d.platforms.error) return <section>{head}<p className="hm-note hot" role="alert">读不出你勾了哪些运营平台：{p.d.platforms.error} · <a href="#/settings?tab=platforms">去设置看</a></p></section>;
   if (!p.shown) return <section>{head}<p className="hm-note">读取中</p></section>;
   if (!p.shown.main.length && !p.shown.later.length) return <section>{head}<p className="hm-note">还没勾运营平台，勾了才有账号格 · <a href="#/settings?tab=platforms">去设置勾平台 →</a></p></section>;
@@ -125,90 +126,105 @@ function Accounts(p: { shown: { main: string[]; later: string[] } | null; d: Hom
   </section>;
 }
 
-const FLAT = <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="24" x2="120" y2="24" stroke="#D3CFC3" strokeDasharray="2 3" vectorEffect="non-scaling-stroke" /></svg>;
+/** §N.82：悬停层也要能键盘聚焦看到；Esc 收起 */
+export function Tip(p: { tip: string; className?: string; children: React.ReactNode }) {
+  return <span className={"hm-tip" + (p.className ? ` ${p.className}` : "")} tabIndex={0} data-tip={p.tip} aria-label={p.tip}
+    onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}>{p.children}</span>;
+}
 
-/** 账号快照那几行：没有的数不编，只说为什么没有 */
+/** 粉丝数（§N.83 缩写，悬停看精确值）；没有就写「—」，不编 */
+function Fans({ n, dim }: { n: number | null; dim?: boolean }) {
+  return <div className={n === null || dim ? "big ph" : "big"}>{n === null ? "—" : <span title={fmtExact(n)}>{fmtCompact(n)}</span>}<small>粉丝</small></div>;
+}
+
+/** 账号快照：粉丝 + 一行较昨天；昨天播放 / 阅读收进悬停，数据不是昨天的照样露出来 */
 function AccountNumbersView({ account }: { account: AccountTileData | { error: string } | null | undefined }) {
   const a = accountNumbers(account, Date.now());
-  if (a.kind === "none") return <><div className="big ph">—<small>粉丝</small></div><div className="delta">{a.text}</div>{FLAT}</>;
-  const pts = sparkPoints(a.series);
+  if (a.kind === "none") return <><Fans n={null} /><div className="delta">{a.text}</div></>;
   return <>
-    <div className={a.followers === null ? "big ph" : "big"}>{a.followers === null ? "—" : a.followers.toLocaleString("zh-CN")}<small>粉丝</small></div>
-    <div className={`delta ${a.deltaTone}`}>{a.deltaText} · {a.viewsText}</div>
-    {pts ? <svg className="spark" viewBox="0 0 120 32" preserveAspectRatio="none" role="img" aria-label={`近 ${a.series.length} 天的每天${a.viewsText.includes("阅读") ? "阅读" : "播放"}`}><polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /></svg> : FLAT}
+    <Fans n={a.followers} />
+    <div className={`delta ${a.deltaTone}`}><Tip tip={a.viewsText}>{a.deltaText}</Tip></div>
     {a.staleText && <div className="y stale">{a.staleText}</div>}
   </>;
 }
 
-function AccountCellView({ c, account, reload }: { c: AccountCell; account: AccountTileData | { error: string } | null | undefined; reload: () => Promise<void> }) {
+/** 掉线的一格：数字灰掉、「⚠ 要重新登录」+「去登录」；点过去登录后按钮变「登好了，重抓」（§P.92） */
+export function LoginCell(p: { c: AccountCell; account: AccountTileData | { error: string } | null | undefined; reload: () => Promise<void> }) {
+  const [opened, setOpened] = useState(false);
   const [busy, setBusy] = useState(false);
+  const s = p.c.state;
+  if (s.kind !== "login") return null;
+  const a = accountNumbers(p.account, Date.now());
+  const why = `${s.hint}${s.lastSuccessAt ? ` 上次成功 ${shortTime(s.lastSuccessAt)}，之后的数据没抓到。` : ""}`;
+  const login = async () => { if (await openInEgo(p.c.platform)) setOpened(true); };
+  const retry = async () => {
+    setBusy(true);
+    try { const r = await invoke("flywheel:pull_now", { platform: p.c.platform }); toast(retryMessage(p.c.label, r)); } finally { setBusy(false); await p.reload(); }
+  };
+  return <div className="login-cell">
+    <div className="p-name"><PGlyph id={p.c.platform} />{p.c.label}</div>
+    <Fans n={a.kind === "data" ? a.followers : null} dim />
+    <div className="warn">
+      <Tip tip={why}><Icon name="warn" size={14} />要重新登录</Tip>
+      {opened
+        ? <button className="go" disabled={busy} onClick={() => void retry()}>{busy ? "抓取中…" : "登好了，重抓"}</button>
+        : <button className="go" onClick={() => void login()}>去登录</button>}
+    </div>
+  </div>;
+}
+
+function AccountCellView({ c, account, reload }: { c: AccountCell; account: AccountTileData | { error: string } | null | undefined; reload: () => Promise<void> }) {
   const name = <div className="p-name"><PGlyph id={c.platform} />{c.label}</div>;
   const s = c.state;
-  if (s.kind === "login") {
-    const retry = async () => {
-      setBusy(true);
-      try { const r = await invoke("flywheel:pull_now", { platform: c.platform }); toast(retryMessage(c.label, r)); } finally { setBusy(false); await reload(); }
-    };
-    return <div className="alert-cell">{name}
-      <div className="big-msg"><i />要重新登录</div>
-      <p>{s.hint}{s.lastSuccessAt ? ` 上次成功 ${shortTime(s.lastSuccessAt)}，之后的数据没抓到。` : ""}</p>
-      <button className="go" disabled={busy} onClick={() => void retry()}>{busy ? "抓取中…" : "登录好了，重抓 →"}</button>
-      {/* 在 ego lite 里开（回流用它的登录态），不开默认浏览器 */}
-      <button className="go-2" onClick={() => void openInEgo(c.platform)}>在 ego lite 打开{c.label}后台</button>
-    </div>;
-  }
+  if (s.kind === "login") return <LoginCell c={c} account={account} reload={reload} />;
   if (s.kind === "problem") return <div className="alert-cell">{name}<div className="big-msg"><i />回流没抓成</div><p>{s.text}</p><a className="go-2" href="#/settings?tab=data">去设置看回流 →</a></div>;
   if (s.kind === "unknown") return <div className="alert-cell">{name}<div className="big-msg muted">回流状态读不出来</div><p>{s.error}</p></div>;
   const foot: Record<string, React.ReactNode> = {
-    ok: <>回流正常{s.kind === "ok" && s.at ? <> · 上次 <b>{shortTime(s.at)}</b></> : ""}</>,
     off: <>自动回流没开 · <a href="#/settings?tab=data">去打开</a></>,
     never: <>回流已开，还没抓过</>,
     running: <>正在抓…</>,
     unsupported: <>还不能自动回流</>,
   };
-  return <div>{name}<AccountNumbersView account={account} /><div className="y">{foot[s.kind]}</div></div>;
+  // 回流正常不占一行：上次抓取时间收进名字的悬停
+  const okTip = s.kind === "ok" ? `回流正常${s.at ? ` · 上次 ${shortTime(s.at)}` : ""}` : null;
+  return <div>{okTip ? <div className="p-name"><Tip tip={okTip}><PGlyph id={c.platform} />{c.label}</Tip></div> : name}
+    <AccountNumbersView account={account} />{foot[s.kind] && <div className="y">{foot[s.kind]}</div>}</div>;
 }
 
 // ── 刚发那条 ───────────────────────────────────────────────────────────────
 
 function LatestSection(p: { latest: Latest | null; error: string | null; loading: boolean; upcoming: DataPageData["upcoming"]; openData: () => void }) {
-  const head = <div className="sec-h"><h2>刚发那条</h2><span className="sub">跟这个平台平时比</span></div>;
+  const head = <div className="sec-h"><h2>刚发那条</h2><span className="sub">抖音 / 视频号 / 小红书，跟平时同一天比</span>
+    <Tip className="r" tip="平时 = 同平台此前 30 天内发布的别的作品，在同一个 D+N 的播放中位数（不够 3 条不比）。N = 已发布天数，最多 7。"><Icon name="info" size={14} /></Tip></div>;
   if (p.error) return <section>{head}<p className="hm-note hot" role="alert">数据读不出来：{p.error}</p></section>;
   if (p.loading) return <section>{head}<p className="hm-note">读取中</p></section>;
   const next = p.upcoming ? `下一条：${p.upcoming.title}${p.upcoming.time ? ` · ${shortTime(p.upcoming.time)}` : ""}` : "";
-  if (!p.latest) return <section>{head}<div className="lede-empty"><p>还没有发出去、回流到数据的作品。</p>{next && <p className="muted">{next}，公开后第 1、3、7 天自动对比。</p>}</div></section>;
+  if (!p.latest) return <section>{head}<div className="lede-empty"><p>还没有发到抖音 / 视频号 / 小红书的作品。</p>{next && <p className="muted">{next}，公开后第 1、3、7 天自动对比。</p>}</div></section>;
   const l = p.latest;
-  const pending = l.lines.filter((x) => x.kind === "pending");
   return <section>
     {head}
-    <div className="lede-meta">{l.day ? `${l.day.slice(5)} 发出` : "发出日期不明"}{l.after !== null ? ` · 数据截至发布后第 ${l.after} 天` : ""}</div>
+    <div className="lede-meta">{l.day ? `${l.day.slice(5)} 发出` : "发出日期不明"}{l.age !== null ? ` · 第 ${l.age} 天` : ""}</div>
     <div className="lede-title">{l.title}</div>
-    {l.lines.filter((x) => x.kind === "data").map((x) => <PerfRow key={x.platform} line={x} />)}
-    {!l.lines.some((x) => x.kind === "data") && <p className="hm-note">各平台数据还没回来（发出不满 24 小时，或回流还没抓到），先不比。</p>}
-    <div className="foot">
-      <span>{pending.length ? `${pending.map((x) => platformLabel(x.platform)).join("、")}的数据还没回来` : basisNote(l.lines)}</span>
-      <button className="lnk" onClick={p.openData}>全部作品 →</button>
-    </div>
+    {l.lines.map((x) => <PerfRow key={x.platform} line={x} />)}
+    {!l.lines.length && <p className="hm-note">这条还没有抖音 / 视频号 / 小红书的作品。</p>}
+    <div className="foot"><span /><button className="lnk" onClick={p.openData}>全部作品 →</button></div>
   </section>;
 }
 
-/** 「平时」的口径一句话说清：同龄比 / 全量中位数（同龄样本不够） */
-function basisNote(lines: PerfLine[]): string {
-  const data = lines.filter((x) => x.kind === "data");
-  if (data.length && data.every((x) => x.basis === "same_age")) return "平时 = 别的作品发出同样时长时的播放中位数";
-  if (data.some((x) => x.basis === "same_age")) return "能同龄比的按同龄比，其余按全部作品的播放中位数";
-  return "平时 = 这个平台所有作品的播放中位数（同龄数据不够）";
-}
-
 function PerfRow({ line }: { line: PerfLine }) {
-  const v = line.verdict!;
+  const name = <div className="p-name"><PGlyph id={line.platform} />{platformLabel(line.platform)}</div>;
+  if (line.kind === "pending") return <div className="perf">{name}<div className="perf-top"><Icon name="cloudOff" size={14} /><span className="ratio-flat">数据还没回来</span></div></div>;
+  if (line.kind === "stopped") return <div className="perf">{name}<div className="perf-top">
+    {line.views !== null && <><span className="perf-n" title={fmtExact(line.views)}>{fmtCompact(line.views)}</span><span className="perf-unit">播放</span></>}
+    <Icon name="pause" size={14} /><span className="ratio-low">停在 D+{line.age}</span></div></div>;
+  const v = line.verdict;
   return <div className="perf">
-    <div className="p-name"><PGlyph id={line.platform} />{platformLabel(line.platform)}</div>
+    {name}
     <div>
-      <div className="perf-top"><span className="perf-n">{fmtViews(line.views!)}</span><span className="perf-unit">播放</span>
+      <div className="perf-top"><span className="perf-n" title={fmtExact(line.views)}>{fmtCompact(line.views)}</span><span className="perf-unit">播放 · D+{line.age}</span>
         <span className={v.tone === "up" ? "ratio up" : v.tone === "down" ? "ratio-low" : "ratio-flat"}>{v.text}</span></div>
       <div className="bar"><i style={{ width: `${line.barPct}%` }} />{line.basePct != null && <b style={{ left: `${line.basePct}%` }}><em>平时</em></b>}</div>
-      <div className="y"><span>{!line.baseline ? "平时样本不够 3 条" : line.basis === "same_age" ? `别的作品发出约 ${line.ageHours} 小时时约 ${fmtViews(line.baseline)}` : `平时约 ${fmtViews(line.baseline)}（同龄样本不够，按全部作品比）`}</span></div>
+      <div className="y"><span>{line.baseline ? `平时 D+${line.age} 约 ${fmtCompact(line.baseline)}` : "平时样本不够 3 条"}</span></div>
     </div>
   </div>;
 }
