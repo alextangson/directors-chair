@@ -163,7 +163,7 @@ function PlatformPanels(props: { data: DataPageData; platform: string; staleToda
   return (
     <>
       <RecentCard platform={platform} items={items} base={base} signals={signals} data={data} onChanged={props.onChanged} openEditor={props.openEditor} openSettings={props.openSettings} />
-      {items.length > 0 && <GroupsCard groups={groups} chiefText={() => chiefText(platform, items, base, groups)} openRetro={props.openRetro} />}
+      {items.length > 0 && <GroupsCard groups={groups} chiefText={() => chiefText(platform, items, base, groups, data.manual)} openRetro={props.openRetro} />}
     </>
   );
 }

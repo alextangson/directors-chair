@@ -49,6 +49,16 @@ describe("K.67 起来的和卡住的", () => {
     const thinBase = baseline([row("t", "t", [jobs])], "douyin");
     expect(chiefText("douyin", [], thinBase, tierGroups([], "douyin", thinBase))).toMatch(/D\+7 样本太少（0 条）/);
   });
+  it("手填的支柱、每万播涨粉、31 岁+ 跟着那一行带给总编辑；没填的不写", () => {
+    const base = baseline(rs, "douyin");
+    const items = recentItems(rs, "douyin", base, null);
+    const key = items.find((i) => i.row.id === "b1")!.work!.key;
+    const manual = { ...emptyManual(), works: { [key]: { follows: 66, views: 13109, age31: 62.6, at: "2026-11-06", pillar: "A" as const } } };
+    const t = chiefText("douyin", items, base, tierGroups(rs, "douyin", base), manual);
+    const line = t.split("\n").find((l) => l.includes("「b1」"))!;
+    expect(line).toMatch(/支柱 A 拆作业 \| 每万播涨粉 50\.3（手填 11-06） \| 31 岁\+ 62\.6%（手填 11-06）$/);
+    expect(t.split("\n").find((l) => l.includes("「b2」"))).not.toMatch(/手填|支柱/);
+  });
 });
 
 describe("K.68 / L 新定位验收", () => {

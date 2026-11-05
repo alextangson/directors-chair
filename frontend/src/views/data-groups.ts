@@ -9,7 +9,8 @@ import {
   ABS_ORDER, REL_ORDER, TIER_LABEL, availableSignals, recentWorks, signalReading, signalValue, tierOf,
   type Baseline, type CurvePart, type RecentItem, type Signal, type SignalId, type TierKind,
 } from "./data-cohort";
-import type { DataRow } from "./data-lib";
+import type { DataRow, ManualData } from "./data-lib";
+import { PILLAR_LABEL, followsPer10k } from "./data-position";
 
 export interface Group { kind: TierKind; count: number; med: Partial<Record<SignalId, number>> }
 export interface Groups { total: number; groups: Group[]; signals: Signal[] }
@@ -76,12 +77,23 @@ function curveText(c: CurvePart[]): string {
   return c.map((p) => (p.kind === "value" ? `${p.label} ${Math.round(p.value)}${p.approx ? `（${p.approx}）` : ""}` : p.kind === "gap" ? "—" : p.kind === "stopped" ? `停在 D+${p.age}` : "没到")).join(" → ");
 }
 
-export function chiefText(platform: string, items: RecentItem[], base: Baseline, g: Groups): string {
+/** 回流抓不到、创始人手填的那几样（支柱、每万播涨粉、31 岁+），没填就不写 */
+function manualText(i: RecentItem, manual: ManualData | undefined): string {
+  const m = i.work && manual ? manual.works[i.work.key] : undefined;
+  if (!m || !i.work) return "";
+  const per = followsPer10k(i.work, manual!);
+  const at = m.at ? `手填 ${m.at.slice(5)}` : "手填";
+  return (m.pillar ? ` | 支柱 ${PILLAR_LABEL[m.pillar]}` : "")
+    + (per === null ? "" : ` | 每万播涨粉 ${per.toFixed(1)}（${at}）`)
+    + (typeof m.age31 === "number" ? ` | 31 岁+ ${m.age31.toFixed(1)}%（${at}）` : "");
+}
+
+export function chiefText(platform: string, items: RecentItem[], base: Baseline, g: Groups, manual?: ManualData): string {
   const sigs = g.signals;
   const baseLine = `账号平时（近 30 天发布、同龄中位）：D+7 ${base.views.value === null ? `样本太少（${base.views.count} 条）` : Math.round(base.views.value)}`
     + sigs.map((s) => ` | ${s.label} ${base.signals[s.id].value === null ? "样本太少" : fmtSignal(s, base.signals[s.id].value!)}`).join("");
   const rows = items.map((i) => `- ${i.day ?? "日期不明"}「${i.row.title}」${TIER_LABEL[i.tier.kind]}${i.tier.provisional ? "（按 D+3 暂定）" : ""}：${curveText(i.curve)}`
-    + sigs.map((s) => { const v = i.signals[s.id]; return ` | ${s.label} ${v ? fmtSignal(s, v.value) : "—"}`; }).join(""));
+    + sigs.map((s) => { const v = i.signals[s.id]; return ` | ${s.label} ${v ? fmtSignal(s, v.value) : "—"}`; }).join("") + manualText(i, manual));
   const groupRows = g.groups.map((x) => `- ${TIER_LABEL[x.kind]} ${x.count} 条：` + sigs.map((s) => `${s.label} ${x.med[s.id] === undefined ? "—" : fmtSignal(s, x.med[s.id]!)}`).join("，"));
   return [
     `请读一读我${platformLabel(platform)}最近这批作品的同龄数据，说说起来的和卡住的在内容上可能差在哪（标题、开头、选题），哪些只是平台分发的结果。数字是回流的原始读数，别编没有的数。`,
