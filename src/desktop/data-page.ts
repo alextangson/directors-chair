@@ -6,6 +6,7 @@ import { listContents, type Content } from "../storage/local-store.js";
 import { firstPublishTime, readPublishRecord, type PublishRecord } from "../storage/publish-record.js";
 import { listOutcomes } from "../modules/flywheel/outcome-store.js";
 import { readDecisions } from "../modules/flywheel/outcome-links.js";
+import { readManual, type ManualData } from "../modules/flywheel/data-manual.js";
 import { buildWorks, shanghaiDay, type ContentRef, type DataRow } from "../modules/flywheel/data-rows.js";
 import { buildRows } from "../modules/flywheel/data-assemble.js";
 import { loadProfile } from "../modules/profile/creator-profile.js";
@@ -40,6 +41,8 @@ export interface DataPage {
   /** 行 id → 封面；没有封面的行不在里面 */
   covers: Record<string, RowCover>;
   upcoming: Upcoming | null;
+  /** 手填的后台数、支柱、每周线索（§L） */
+  manual: ManualData;
 }
 
 function contentRef(c: Content, record: PublishRecord | null): ContentRef {
@@ -99,8 +102,8 @@ export async function dataRows(dataDir: string): Promise<DataRow[]> {
 }
 
 export async function dataPage(dataDir: string): Promise<DataPage> {
-  const [outcomes, contents, decisions, profile] = await Promise.all([
-    listOutcomes(dataDir), listContents(dataDir), readDecisions(dataDir), loadProfile(dataDir).catch(() => null),
+  const [outcomes, contents, decisions, profile, manual] = await Promise.all([
+    listOutcomes(dataDir), listContents(dataDir), readDecisions(dataDir), loadProfile(dataDir).catch(() => null), readManual(dataDir),
   ]);
   const refs: ContentRef[] = [];
   const records: Array<{ c: Content; record: PublishRecord | null }> = [];
@@ -119,6 +122,6 @@ export async function dataPage(dataDir: string): Promise<DataPage> {
     columns: pickColumns(profile?.platforms ?? null, new Set(works.map((w) => w.platform))),
     rows,
     contents: refs.map((r) => ({ id: r.id, title: r.title, day: r.day })).sort((a, b) => (b.day ?? "").localeCompare(a.day ?? "")),
-    asOf, sources, covers, upcoming: pickUpcoming(records),
+    asOf, sources, covers, upcoming: pickUpcoming(records), manual,
   };
 }

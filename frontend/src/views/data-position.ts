@@ -1,0 +1,90 @@
+/**
+ * 「新定位走得对不对」（数据页规格 §K.68、§L.72–73）：只看 11-05 及之后在抖音发布、标了支柱的作品；
+ * 后台抓不到的数（31 岁+、涨粉、私信线索）来自手填。没样本就写原因，不显示 0 / NaN。全部纯函数。
+ */
+import { shortTitle, type Part } from "./data-answers";
+import { median, type DataRow, type ManualData, type Pillar, type Work } from "./data-lib";
+import { dayDiff, mainWork, pubDay, readAt, shanghaiDate } from "./data-cohort";
+
+/** 目标和日期出处：11-05 复盘报告 §3.4（新定位验收口径） */
+export const POSITIONING = {
+  start: "2026-11-05",
+  review: "2026-12-03",
+  goals: { aD7: 8000, aAge31: 55, bcFollowsPer10k: 20, leadsCompany: 5, leadsCoop: 2 },
+} as const;
+
+export const PILLAR_LABEL: Record<Pillar, string> = { A: "A 拆作业", B: "B 真实账", C: "C 验收单", old: "旧定位" };
+
+/** 支柱：手动标的优先；没标的 11-05 之前 = 旧定位，之后 = 未标（null） */
+export function pillarOf(w: Work, manual: ManualData): Pillar | null {
+  const p = manual.works[w.key]?.pillar;
+  if (p) return p;
+  const d = pubDay(w);
+  return d !== null && d < POSITIONING.start ? "old" : null;
+}
+
+/** 每万播涨粉 = 手填涨粉 ÷ 手填当时播放 × 10000 */
+export function followsPer10k(w: Work, manual: ManualData): number | null {
+  const m = manual.works[w.key];
+  return m && typeof m.follows === "number" && m.views ? (m.follows / m.views) * 10000 : null;
+}
+
+/** 北京时间那一周的周一 */
+export function mondayOf(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return new Date(d.getTime() - ((d.getUTCDay() + 6) % 7) * 86_400_000).toISOString().slice(0, 10);
+}
+
+export interface Goal { value: number | null; sub: string; met: boolean | null }
+export interface PositionStats {
+  newWorks: Array<{ row: DataRow; work: Work }>;
+  unlabeled: number;
+  aD7: Goal; aAge: Goal; bc: Goal;
+  leads: { company: number; coop: number; weeks: number; thisWeek: boolean; met: boolean | null };
+  reviewDue: boolean;
+}
+
+const goal = (vs: number[], target: number, sub: string): Goal => {
+  const value = median(vs);
+  return { value, sub, met: value === null ? null : value >= target };
+};
+
+export function positionStats(rows: DataRow[], manual: ManualData, now: number): PositionStats {
+  const g = POSITIONING.goals;
+  const newWorks = rows.flatMap((row) => { const w = mainWork(row, "douyin"); const d = w && pubDay(w); return w && d && d >= POSITIONING.start ? [{ row, work: w }] : []; });
+  const of = (ps: Pillar[]) => newWorks.filter((x) => ps.includes(pillarOf(x.work, manual) as Pillar)).map((x) => x.work);
+  const a = of(["A"]), bc = of(["B", "C"]);
+  const d7 = a.flatMap((w) => { const r = readAt(w, 7); return typeof r?.metrics.views === "number" ? [r.metrics.views] : []; });
+  const age = a.flatMap((w) => { const v = manual.works[w.key]?.age31; return typeof v === "number" ? [v] : []; });
+  const fpk = bc.flatMap((w) => { const v = followsPer10k(w, manual); return v === null ? [] : [v]; });
+  const today = shanghaiDate(now);
+  const weeks = Object.entries(manual.leads).filter(([wk]) => wk >= mondayOf(POSITIONING.start));
+  const company = weeks.reduce((s, [, l]) => s + l.company, 0), coop = weeks.reduce((s, [, l]) => s + l.coop, 0);
+  return {
+    newWorks,
+    unlabeled: newWorks.filter((x) => pillarOf(x.work, manual) === null).length,
+    aD7: goal(d7, g.aD7, a.length ? `A 拆作业 ${a.length} 条，${d7.length} 条到 D+7` : "还没有标 A 拆作业的作品，0 条到 D+7"),
+    aAge: goal(age, g.aAge31, age.length ? `${age.length} 条手填` : `要人工读后台（A 拆作业 ${a.length} 条，还没补 31 岁+）`),
+    bc: goal(fpk, g.bcFollowsPer10k, bc.length ? `B、C ${bc.length} 条，${fpk.length} 条补了涨粉` : "还没有标 B、C 的作品，0 条"),
+    leads: { company, coop, weeks: weeks.length, thisWeek: Boolean(manual.leads[mondayOf(today)]), met: weeks.length ? company >= g.leadsCompany && coop >= g.leadsCoop : null },
+    reviewDue: dayDiff(today, POSITIONING.review) >= 0,
+  };
+}
+
+const GOAL_NAMES = ["A 拆作业 D+7", "A 拆作业 31 岁+", "B、C 每万播涨粉", "私信线索"];
+
+export function positionAnswer(s: PositionStats): Part[] {
+  const mets = [s.aD7.met, s.aAge.met, s.bc.met, s.leads.met];
+  if (s.reviewDue) {
+    const ok = mets.filter((m) => m === true).length;
+    const miss = GOAL_NAMES.filter((_, i) => mets[i] === false), none = GOAL_NAMES.filter((_, i) => mets[i] === null);
+    const tail = [miss.length ? `没达标：${miss.join("、")}` : "", none.length ? `没样本：${none.join("、")}` : ""].filter(Boolean).join("；");
+    return [{ text: `到验收日了：4 项里达标 ${ok} 项` }, ...(tail ? [{ text: `（${tail}）`, hot: true }] : [])];
+  }
+  const n = s.newWorks.length;
+  const names = n ? `（${s.newWorks.slice(0, 3).map((x) => shortTitle(x.row.title, 8)).join("、")}${n > 3 ? "等" : ""}）` : "";
+  const parts: Part[] = [{ text: `还早：新定位下发了 ${n} 条${names}` }];
+  if (s.unlabeled) parts.push({ text: "，" }, { text: `${s.unlabeled} 条还没标支柱`, hot: true });
+  if (!s.leads.weeks) parts.push({ text: "，" }, { text: "线索还没开始记", hot: true });
+  return parts;
+}

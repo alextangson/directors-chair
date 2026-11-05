@@ -23,6 +23,11 @@ export type RowCover =
   | { kind: "autocrew"; contentId: string; path: string; sha256: string }
   | { kind: "auto"; file: string };
 export interface Upcoming { contentId: string; title: string; time: string | null; state: string; platforms: string[] }
+/** 手填（数据页规格 §L）：按作品 key 记的后台数和支柱，按周（北京时间周一）记的私信线索 */
+export type Pillar = "A" | "B" | "C" | "old";
+export interface WorkManual { follows?: number; views?: number; age31?: number; at?: string; pillar?: Pillar }
+export interface WeekLeads { company: number; coop: number; at: string }
+export interface ManualData { works: Record<string, WorkManual>; leads: Record<string, WeekLeads> }
 export interface DataPageData {
   columns: string[];
   rows: DataRow[];
@@ -31,6 +36,7 @@ export interface DataPageData {
   sources: string[];
   covers: Record<string, RowCover>;
   upcoming: Upcoming | null;
+  manual: ManualData;
 }
 
 export function coverSrc(c: RowCover): string {
