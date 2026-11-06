@@ -48,7 +48,7 @@ export async function checkSlivers(params: R): Promise<R> {
   const fpsFrom = cut?.path ? cut : arolls.find((f) => f.path);
   const timing = fpsFrom ? await videoTiming(abs(fpsFrom)) : null;
   const fps = timing?.ok ? timing.value.fps : null;
-  const r = detectSlivers({ snap: snap.value, fps, aroll: await arollIdentity(root, arolls), cutFrames: null });
+  const r = detectSlivers({ snap: snap.value, fps, aroll: await arollIdentity(root, arolls, snap.value), cutFrames: null });
   const srt = cut ? srtFor(doc, cut.sha256) : null;
   const text = srt?.path ? await fs.readFile(abs(srt), "utf8").catch(() => null) : null;
   return out(r.status, { slivers: withSuggestions(r.slivers, fps, text), ...(r.reason ? { reason: r.reason } : {}), ...(fps ? { fps: `${fps.num}/${fps.den}` } : {}),

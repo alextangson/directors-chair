@@ -31,7 +31,7 @@ beforeEach(async () => {
   env = await makeEnv({ enabled: true });
   ccRoot = path.join(path.dirname(env.dir), "chatcut-projects");
   media = defaultMedia;
-  setChatcutDeps({ projectsRoot: () => ccRoot, media: (f) => media(f) });
+  setChatcutDeps({ projectsRoot: () => ccRoot, media: (f) => media(f), videoIdentity: async () => null });
 });
 afterEach(async () => { setChatcutDeps(null); await env.cleanup(); });
 
@@ -80,6 +80,97 @@ async function setup(o: { chatcut?: boolean; srt?: string | null; cutBytes?: str
 }
 const checks = async (id: string) => (await readProductionDoc(id, env.dir))!.sliver_checks ?? [];
 type Panel = { slivers: { status: string; reason: string | null; fingerprint: string; whole_waivable: boolean; items: Array<{ key: string; suggestion: string; waived: boolean; frames: number }> } };
+
+describe("ChatCut 34–40 的完整交接", () => {
+  it.each([34, 35, 36, 37, 38, 39, 40])("v%s 无缝时自查、登记和批准都成功，无须例外", async (schema) => {
+    await writeProject([gapTimeline(0)], { schema });
+    const s = await setup();
+    const r = await executeContentSave({ _provenance: HUMAN_WRITE, _dataDir: env.dir, _host: "codex", action: "check_slivers", content_id: s.c.id });
+    expect(r).toMatchObject({ ok: true, status: "clean", written: false, slivers: [] });
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "clean", slivers: [] });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: true });
+    expect((await readProductionDoc(s.c.id, env.dir))!.decisions.some((d) => d.type === "sliver_waive_all" || d.type === "sliver_waive")).toBe(false);
+  });
+
+  it.each([34, 35, 36, 37, 38, 39, 40])("v%s 仍检测并拦截一帧的缝", async (schema) => {
+    await writeProject([gapTimeline(1)], { schema });
+    const s = await setup();
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "slivers", slivers: [{ start_frame: 100, end_frame: 101, frames: 1 }] });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+    expect(await decide(s.c.id, "waive_sliver_check", { cut_sha: s.sha })).toMatchObject({ ok: false, code: "not_unchecked" });
+  });
+
+  it.each([
+    { key: "colorGrade", value: { enabled: true, inputProfile: "none" } },
+    { key: "processing", value: { stabilization: { enabled: true, propertyOverrides: { cropPolicy: "transparent" } } } },
+    { key: "appearance", value: { beauty: { enabled: true, settings: {} } } },
+    { key: "stabilization", value: { enabled: true, cropPolicy: "transparent" } },
+    { key: "animation", value: { tracks: { opacity: { points: [{ time: 0, value: 0 }] } } } },
+  ])("v40 的 $key 控制仍须核实可见性", async ({ key, value }) => {
+    const tl = timeline({ videoItems: [aroll("ar", 0, 300), broll("b1", 30, 70, { [key]: value }), broll("b2", 101, 99)] });
+    await writeProject([tl], { schema: 40 });
+    const s = await setup();
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "unchecked", reason: expect.stringContaining(key) });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+  });
+});
+
+describe("容器修复或无损重封装后的原片身份", () => {
+  async function workingCopy(location = "02-aroll/work", identity: string | null = "same-video", mixed = false) {
+    const c = await videoContent(env, "AI 又忘了怎么办");
+    await founderApprove(env, c.id);
+    const ar = await record(env, { content_id: c.id, kind: "aroll", path: await put(path.join(env.inbox, RAW_NAME), "raw"), request_id: "a" });
+    const copy = await put(path.join(projectRoot(env, c.id), location, "compatible.mov"), "different-container");
+    const assets = { ...ccAssets(), Original: { ...ccAssets().A, id: "Original" }, A: { ...ASSETS.A, path: copy } };
+    const tl = mixed ? timeline({ videoItems: [aroll("ar-copy", 0, 150), aroll("ar-original", 150, 150, { assetId: "Original" }), broll("b1", 30, 70), broll("b2", 101, 99)] }) : gapTimeline(0);
+    await writeProject([tl], { schema: 40, assets });
+    setChatcutDeps({ videoIdentity: async (file) => file === copy ? identity : "same-video" });
+    await record(env, { content_id: c.id, kind: "chatcut_project", chatcut_project_id: PID, uses_aroll: [ar.fact_id], request_id: "cc" });
+    const cut = await record(env, { content_id: c.id, kind: "cut", path: await put(path.join(env.chatcut, "working.mp4"), "cut"), request_id: "c", review: true });
+    const doc = (await readProductionDoc(c.id, env.dir))!;
+    return { c, copy, ar, approve: { fact_id: cut.fact_id, sha256: doc.facts.find((f) => f.id === cut.fact_id)!.sha256 } };
+  }
+
+  it.each(["02-aroll/work", "99-cache/edit/source-compatible"])("%s 中经逐包验证的副本正常完成交接", async (location) => {
+    const s = await workingCopy(location);
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "clean" });
+    expect(await executeContentSave({ _provenance: HUMAN_WRITE, _dataDir: env.dir, _host: "codex", action: "check_slivers", content_id: s.c.id })).toMatchObject({ status: "clean", written: false });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: true });
+  });
+
+  it.each(["other-video", null])("视频包不一致或探针失败（%s）时仍拦截", async (identity) => {
+    const s = await workingCopy("02-aroll/work", identity);
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "unchecked", reason: expect.stringContaining("认不出哪条是原片") });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+  });
+
+  it("不同目录的素材不能自动成为原片副本", async () => {
+    const s = await workingCopy("03-broll/work");
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "unchecked" });
+  });
+
+  it("同一时间线混用原片与工作副本时覆盖全部真人区间", async () => {
+    const s = await workingCopy("02-aroll/work", "same-video", true);
+    expect((await checks(s.c.id)).at(-1)).toMatchObject({ status: "slivers", slivers: [{ start_frame: 100, end_frame: 101, frames: 1 }] });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+  });
+
+  it("副本被替换后旧 clean 结果失效", async () => {
+    const s = await workingCopy();
+    const fingerprint = (await checks(s.c.id)).at(-1)!.fingerprint;
+    setChatcutDeps({ videoIdentity: async (file) => file === s.copy ? "replaced-video" : "same-video" });
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+    expect((await checks(s.c.id)).at(-1)!.fingerprint).not.toBe(fingerprint);
+  });
+
+  it("原片字节被替换后不能替工作副本证明来源", async () => {
+    const s = await workingCopy();
+    const doc = (await readProductionDoc(s.c.id, env.dir))!;
+    const original = doc.facts.find((f) => f.id === s.ar.fact_id)!;
+    await fs.writeFile(path.resolve(projectRoot(env, s.c.id), original.path!), "changed-original");
+    expect(await decide(s.c.id, "approve_cut", s.approve)).toMatchObject({ ok: false, code: "sliver_blocked" });
+  });
+});
 
 describe("有缝：拦、逐处放行（§6、§12-1、§12-8）", () => {
   it("成片报上来就查并拍快照；有缝拒「成片通过」；模型放行被拒；逐处放行后才能通过", async () => {
@@ -170,7 +261,7 @@ describe("没跑成：拦、写原因、整条放行（§8、E1–E5、E14、E17
     expect(await reasonOf(s.c.id)).toMatchObject({ status: "unchecked", reason: expect.stringContaining("本机找不到这个 ChatCut 工程") });
   });
 
-  it.each([5, 12])("E3 schemaVersion %i 不认识 → 未检查", async (v) => {
+  it.each([5, 12, 41])("E3 schemaVersion %i 不认识 → 未检查", async (v) => {
     await writeProject([gapTimeline(5)], { schema: v });
     expect(await reasonOf((await setup()).c.id)).toMatchObject({ status: "unchecked", reason: expect.stringContaining(`格式版本（${v}）不认识`) });
   });

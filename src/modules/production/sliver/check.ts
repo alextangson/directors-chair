@@ -21,11 +21,11 @@ import { publishReceipts, srtFor, validCutApproval } from "../derive.js";
 import { checkTargetDir } from "../record-plan.js";
 import { isWithin } from "../../../storage/storage-roots.js";
 import { mutateProduction } from "../service.js";
-import { buildSnapshot, probePixFmt, readTimeline, videoTiming, type Read } from "./chatcut-read.js";
+import { buildSnapshot, probePixFmt, readTimeline, videoIdentity, videoTiming, type Read } from "./chatcut-read.js";
 import { detectSlivers, type DetectOutcome } from "./detect.js";
-import { CHECKER_VERSION, type ArollIdentity, type Fps, type Snapshot } from "./snapshot-types.js";
+import { CHECKER_VERSION, type ArollIdentity, type Fps, type Snapshot, type SnapshotAsset } from "./snapshot-types.js";
 import { withSuggestions } from "./suggest.js";
-import { cachedSha } from "../hash-cache.js";
+import { cachedSha, metaKey } from "../hash-cache.js";
 
 const KEEP = 30;
 const sha256 = (s: string | Buffer) => crypto.createHash("sha256").update(s).digest("hex");
@@ -101,15 +101,44 @@ async function stillSameFootage(file: string, sha: string | undefined): Promise<
   catch (e) { return (e as NodeJS.ErrnoException).code === "ENOENT"; }
 }
 
-/** 逐份原片的路径身份：项目里那份文件的真实路径 + 记录 / 挪入前的原始路径（创始人 09-30：只按路径认） */
-export async function arollIdentity(root: string, facts: Fact[]): Promise<ArollIdentity> {
+/** 只核本项目工作目录内的实际引用；原片与副本在核对途中变过就不能证明同源。 */
+async function workingCopyPaths(root: string, original: string, sha: string | undefined, assets: SnapshotAsset[]): Promise<string[]> {
+  const candidates: SnapshotAsset[] = [];
+  for (const a of assets) {
+    const real = await realOr(a.path!);
+    if (isWithin(root, real) && ["02-aroll", "99-cache"].includes(path.relative(root, real).split(path.sep)[0])) candidates.push(a);
+  }
+  if (!candidates.length) return [];
+  const originalKey = await metaKey(original);
+  if (!await stillSameFootage(original, sha)) return [];
+  const identity = await videoIdentity(original);
+  if (!identity) return [];
+  const paths: string[] = [];
+  for (const a of candidates) {
+    if (await videoIdentity(a.path!) !== identity) continue;
+    paths.push(a.path!, await realOr(a.path!));
+  }
+  return await metaKey(original) === originalKey ? paths : [];
+}
+
+/** 原片路径身份；工作副本只在逐包证明视频内容与时间戳相同后补入路径。 */
+export async function arollIdentity(root: string, facts: Fact[], snap?: Snapshot): Promise<ArollIdentity> {
   const out: ArollIdentity = { facts: [] };
+  const videos = Array.isArray(snap?.timeline.videoItems) ? snap.timeline.videoItems : [];
+  const videoIds = new Set(videos.map((it: { assetId?: string } | null) => it?.assetId));
+  const assets = Object.values(snap?.assets ?? {}).filter((a) => videoIds.has(a.id) && a.type === "video" && a.path);
+  const realRoot = await realOr(root);
   for (const f of facts) {
     const paths = new Set<string>();
     if (f.path) { const a = abs(root, f.path); paths.add(a); paths.add(await realOr(a)); }
     if (f.source_path) { paths.add(f.source_path); paths.add(await realOr(f.source_path)); }
     // 后补的原始路径要还是这份原片才算：文件还在但字节变了（被覆盖 / 换成别的片）就不认（Codex 审）
     for (const s of f.source_paths ?? []) if (await stillSameFootage(s, f.sha256)) { paths.add(s); paths.add(await realOr(s)); }
+    // 混用原片和副本时也要认全区间。副本须逐包证明同源后才补路径，不按名字、时长或 ChatCut hash 猜。
+    const unmatched = assets.filter((a) => !paths.has(a.path!) && !(a.real_path && paths.has(a.real_path)));
+    if (f.path && unmatched.length) {
+      for (const p of await workingCopyPaths(realRoot, abs(root, f.path), f.sha256, unmatched)) paths.add(p);
+    }
     out.facts.push({ id: f.id, label: f.path ? path.basename(f.path) : f.id, paths: [...paths] });
   }
   return out;
@@ -123,16 +152,18 @@ async function evaluate(content: Content, doc: ProductionDoc, cut: Fact, dataDir
   const arollIds = arolls.map((f) => f.id).sort();
   // 指纹带上后补的原始路径：路径变了，认原片的口径就变了，旧的放行决定不能沿用（Codex 审）
   const arollKeys = arolls.map((f) => [f.id, ...(f.source_paths ?? [])].join("|")).sort();
-  const fp = (snapSha: string | null) => sha256(JSON.stringify([CHECKER_VERSION, doc.round, cut.sha256, cc ? [cc.project_id, cc.timeline_id ?? null] : null, snapSha, arollKeys]));
+  let identity: ArollIdentity | null = null;
+  const fp = (snapSha: string | null) => sha256(JSON.stringify([CHECKER_VERSION, doc.round, cut.sha256, cc ? [cc.project_id, cc.timeline_id ?? null] : null, snapSha, arollKeys, identity]));
   const early = (reason: string, transient = true, snapSha: string | null = null): Inputs =>
     ({ fingerprint: fp(snapSha), snapshotSha: snapSha, arollIds, ccId: cc?.id ?? null, outcome: { status: "unchecked", slivers: [], reason }, transient, fps: null });
   if (!cc?.project_id) return early("没有 ChatCut 工程记录（剪辑没报 chatcut_project，或不是 ChatCut 剪的）");
   if (!arolls.length) return early("认不出哪条是原片：本轮没有确认的原片");
   const snap = await snapshotFor(root, cut, cc);
   if (!snap.ok) return early(snap.reason);
+  identity = await arollIdentity(root, arolls, snap.value.snap);
   const timing = await videoTiming(abs(root, cut.path!));
   if (!timing.ok) return early(timing.reason, true, snap.value.sha);
-  const outcome = detectSlivers({ snap: snap.value.snap, fps: timing.value.fps, aroll: await arollIdentity(root, arolls), cutFrames: timing.value.frames });
+  const outcome = detectSlivers({ snap: snap.value.snap, fps: timing.value.fps, aroll: identity, cutFrames: timing.value.frames });
   return { fingerprint: fp(snap.value.sha), snapshotSha: snap.value.sha, arollIds, ccId: cc.id, outcome, transient: snap.value.retry, fps: timing.value.fps };
 }
 

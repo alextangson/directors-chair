@@ -10,6 +10,7 @@ import path from "node:path";
 import { isWithin } from "../../../storage/storage-roots.js";
 import { runProcess } from "../../video/proc.js";
 import { SUPPORTED_SCHEMAS, type Fps, type Json, type Snapshot, type SnapshotAsset } from "./snapshot-types.js";
+import { probeVideoIdentity, type VideoIdentityProbe } from "./video-identity.js";
 
 /** 读不了：reason 给创始人看；transient = 临时读错（权限、文件写到一半），下次触发重试 */
 export type Read<T> = { ok: true; value: T } | { ok: false; reason: string; transient?: true };
@@ -17,7 +18,7 @@ export type Read<T> = { ok: true; value: T } | { ok: false; reason: string; tran
 export interface MediaInfo { pix_fmt?: string; r_frame_rate?: string; nb_frames?: number; duration_s?: number }
 export type MediaProbe = (file: string) => Promise<MediaInfo | { error: string }>;
 
-export interface ChatcutDeps { projectsRoot?: () => string; media?: MediaProbe }
+export interface ChatcutDeps { projectsRoot?: () => string; media?: MediaProbe; videoIdentity?: VideoIdentityProbe }
 let deps: ChatcutDeps = {};
 /** 测试注入：假的 ChatCut 目录与探针；null 复原 */
 export function setChatcutDeps(patch: ChatcutDeps | null): void { deps = patch ? { ...deps, ...patch } : {}; }
@@ -40,6 +41,7 @@ const ffprobeMedia: MediaProbe = async (file) => {
   } catch { return { error: "ffprobe 输出读不出" }; }
 };
 export const mediaInfo: MediaProbe = (file) => (deps.media ?? ffprobeMedia)(file);
+export const videoIdentity: VideoIdentityProbe = (file) => (deps.videoIdentity ?? probeVideoIdentity)(file);
 
 /** r_frame_rate「30000/1001」→ 有理数；读不出 → null */
 export function parseRate(v: string | undefined): Fps | null {
