@@ -159,18 +159,15 @@ class PixelTests(Case):
         self.assertTrue(list(self.dir.glob('pixel.holds-f*.png')))
 
     def test_hold_allows_short_settle_then_must_be_still(self):
-        step = np.zeros(40, np.float32)
-        step[11:14] = 0.15            # settle wobble in the first 3 hold frames
-        self.assertEqual(px.check_holds(step, [[10, 40]])['status'], 'pass')
-        step[20:30] = 0.1             # slow drift after the grace window
-        result = px.check_holds(step, [[10, 40]])
-        self.assertEqual((result['status'], result['frames'][0]), ('fail', 20))
+        frames = rgb(frames_with_box(40, xs=[40] * 40))
+        frames[11:13, 30:40, 41:51] = frames[11:13, 30:40, 40:50]   # 1px settle wobble, grace frames
+        self.assertEqual(px.check_holds(px.measure(frames), [[10, 40]])['status'], 'pass')
+        frames[20:30] = rgb(frames_with_box(10, xs=[45] * 10))      # 5px off after the grace window
+        self.assertEqual(px.check_holds(px.measure(frames), [[10, 40]])['frames'][0], 20)
 
     def test_tail_rejects_slow_drift(self):
-        step = np.full(60, 0.02, np.float32)
-        self.assertEqual(px.check_tail(step)['status'], 'pass')
-        step[-5:] = 0.1
-        self.assertEqual(px.check_tail(step)['status'], 'fail')
+        tail = lambda xs: px.check_tail(px.measure(rgb(frames_with_box(xs=xs))))['status']  # noqa: E731
+        self.assertEqual((tail([40] * 60), tail([40] * 55 + [41, 42, 43, 44, 45])), ('pass', 'fail'))
 
     def test_same_palette_cut_is_caught(self):
         # Real case: S18 v002 frame 330 -> its end frame differs by only 5.21.
@@ -181,7 +178,8 @@ class PixelTests(Case):
         self.assertEqual(px.check_cuts(step, set())['status'], 'pass')
 
     def test_holds_longer_than_clip_do_not_crash(self):
-        self.assertEqual(px.check_holds(np.zeros(10, np.float32), [[5, 20]])['status'], 'pass')
+        still = px.measure(rgb(frames_with_box(10, xs=[40] * 10)))  # spans past the clip are clamped
+        self.assertEqual(px.check_holds(still, [[5, 20]])['status'], 'pass')
 
     def test_undeclared_cut_fails_declared_cut_passes(self):  # edge 4
         frames = frames_with_box()
@@ -202,13 +200,13 @@ class PixelTests(Case):
         step = px.steps(rgb(frames.astype(np.uint8)))
         g = rgb(frames.astype(np.uint8))
         self.assertEqual(px.check_cuts(step, set())['status'], 'pass')
-        self.assertEqual(px.check_spikes(g, step)['status'], 'pass')
+        self.assertEqual(px.check_spikes(px.measure(g))['status'], 'pass')
 
     def test_single_frame_flip_fails(self):  # edge 6 counterpart
         frames = frames_with_box()
         frames[20, 20:150, 100:220] = 255 - frames[20, 20:150, 100:220]
         g = rgb(frames)
-        result = px.check_spikes(g, px.steps(g))
+        result = px.check_spikes(px.measure(g))
         self.assertEqual((result['status'], result['frames']), ('fail', [20]))
 
     def test_caption_band_intrusion_fails(self):
@@ -281,7 +279,8 @@ class CausalBase(Case):
 
     def run_qa(self, module=None, **over):
         if module is not None and 'source_files' not in over:
-            over['source_files'] = {'anim.py': hashlib.sha256(Path(module).read_bytes()).hexdigest()}
+            over['source_files'] = {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
+                                    for p in (self.dir / 'anim.py', self.dir / 'helper.py') if p.exists()}
         return super().run_qa(module, **over)
 
 
@@ -317,13 +316,14 @@ class CausalTests(CausalBase):
         self.assertNotIn('helper', __import__('sys').modules)
 
     def test_sometime_and_always_pass_fail(self):
-        good = self.module([{'kind': 'sometime', 'probe': 'd', 'frames': [40, 55], 'max': 2},
+        events = [{'frame': f, 'phase': 'impact', 'force': 'heavy'} for f in (5, 50)]
+        good = self.module([{'kind': 'sometime', 'probe': 'd', 'frames': [48, 53], 'max': 2},
                             {'kind': 'always', 'probe': 'd', 'frames': [0, 10], 'min': 40}])
-        report = self.run_qa(module=good)
+        report = self.run_qa(module=good, events=events)
         self.assertEqual(report['exit_code'], 0)
-        bad = self.module([{'kind': 'sometime', 'probe': 'd', 'frames': [0, 20], 'max': 2},
+        bad = self.module([{'kind': 'sometime', 'probe': 'd', 'frames': [3, 8], 'max': 2},
                            {'kind': 'always', 'probe': 'd', 'frames': [0, 20], 'min': 40}])
-        report = self.run_qa(module=bad)
+        report = self.run_qa(module=bad, events=events)
         results = [r for n, r in self.causal(report).items() if n.startswith('causal[')]
         self.assertEqual([r['status'] for r in results], ['fail', 'fail'])
         self.assertEqual(results[1]['frames'], list(range(11, 20)))
@@ -462,9 +462,9 @@ class ReviewTests(Case):
         a = np.zeros((N, H, W, 3), np.uint8)
         a[:] = (0, 60, 0)
         a[1::2] = (24, 0, 246)
-        step = px.steps(a)
-        self.assertEqual(px.check_holds(step, [[0, N]])['status'], 'fail')
-        self.assertEqual(px.check_tail(step)['status'], 'fail')
+        m = px.measure(a)
+        self.assertEqual(px.check_holds(m, [[0, N]])['status'], 'fail')
+        self.assertEqual(px.check_tail(m)['status'], 'fail')
 
     def test_spans_past_clip_report_instead_of_crash(self):  # review 2
         out = self.dir / 'qa.json'
@@ -481,9 +481,9 @@ class ReviewTests(Case):
         self.assertIn('phase', report['results'][0]['message'])
 
     def test_exactly_24_still_frames_pass_tail(self):  # review 7
-        step = px.steps(rgb(np.repeat(background()[None], 24, axis=0)))
-        self.assertEqual(px.check_tail(step)['status'], 'pass')
-        self.assertEqual(px.check_tail(step[:23])['status'], 'fail')
+        still = rgb(np.repeat(background()[None], 24, axis=0))
+        self.assertEqual(px.check_tail(px.measure(still))['status'], 'pass')
+        self.assertEqual(px.check_tail(px.measure(still[:23]))['status'], 'fail')
 
 
 class CliTests(Case):

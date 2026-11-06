@@ -7,33 +7,21 @@ Exit: 0 all layers pass; 1 any failure (incl. invalid input); 3 layers 1-2 pass,
 """
 import argparse
 import hashlib
-import subprocess
-import tempfile
 import json
-import math
 import sys
+import unicodedata
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import motion_qa_pixels as px  # noqa: E402
+import motion_qa_render as rd  # noqa: E402
+from motion_qa_causal import (  # noqa: E402,F401  (source_binding/is_num: public API)
+    is_int, is_num, run_child, interpret_child, source_binding)
 from motion_qa_pixels import result  # noqa: E402
 
 PHASES = {'anticipation', 'impact', 'settle', 'cut'}
 FORCES = {'heavy', 'normal', 'light'}
 MIN_PX = 24
-
-
-def is_num(v):
-    if isinstance(v, bool) or not isinstance(v, (int, float)):
-        return False
-    try:
-        return math.isfinite(v)
-    except OverflowError:
-        return False
-
-
-def is_int(v):
-    return isinstance(v, int) and not isinstance(v, bool)
 
 
 # ---------- contract ----------
@@ -85,8 +73,10 @@ def text_field_errors(data):
             isinstance(t, dict) and isinstance(t.get('text'), str) and is_num(t.get('px'))
             for t in texts):
         return ['texts 必须是 [{text: str, px: number}] 列表']
-    if texts and not (isinstance(data.get('fonts'), list) and data['fonts']
-                      and all(isinstance(p, str) for p in data['fonts'])):
+    fonts = data.get('fonts')
+    if 'fonts' in data and not (isinstance(fonts, list) and all(isinstance(p, str) for p in fonts)):
+        return ['fonts 必须是字体文件路径（字符串）列表']
+    if texts and not fonts:
         return ['texts 非空时 fonts 必填（字体文件路径列表）']
     return []
 
@@ -154,11 +144,15 @@ def missing_glyphs(texts, font_paths):
     missing = []
     for item in texts:
         for ch in item['text']:
-            if ch.isspace():
+            if ch.isspace() or unicodedata.category(ch) == 'Cf':  # zero-width / format chars
                 continue
             if not any(ord(ch) in cmap for cmap in cmaps):
                 missing.append({'text': item['text'], 'char': ch, 'codepoint': f'U+{ord(ch):04X}'})
     return missing, errors
+
+
+def font_paths(data, events_dir):
+    return [p if Path(p).is_absolute() else str(events_dir / p) for p in data.get('fonts', [])]
 
 
 def text_checks(data, events_dir):
@@ -168,172 +162,30 @@ def text_checks(data, events_dir):
                   message=f'字号下限 {MIN_PX}px（1920x1080 画布）')
     if not texts:
         return [result('text.glyphs', 2, 'pass', message='无文字'), size]
-    fonts = [p if Path(p).is_absolute() else str(events_dir / p) for p in data['fonts']]
-    missing, errors = missing_glyphs(texts, fonts)
+    missing, errors = missing_glyphs(texts, font_paths(data, events_dir))
     status = 'fail' if missing or errors else 'pass'
     glyphs = result('text.glyphs', 2, status, measured={'missing': missing, 'font_errors': errors},
                     message='字体打不开' if errors else ('缺字形（豆腐块）' if missing else ''))
     return [glyphs, size]
 
 
-# ---------- layer 3: causal ----------
+# ---------- layer 3 + source/video/font binding ----------
 
-def invariant_error(inv, n, labels):
-    if not isinstance(inv, dict) or not isinstance(inv.get('probe'), str):
-        return '断言必须是对象且带 probe'
-    kind = inv.get('kind')
-    if kind in ('always', 'sometime'):
-        fr = inv.get('frames')
-        if not (isinstance(fr, list) and len(fr) == 2 and all(is_int(x) for x in fr)
-                and 0 <= fr[0] < fr[1] <= n):
-            return f'frames 必须是 [a, b) 且 0 <= a < b <= {n}'
-        if not any(k in inv for k in ('min', 'max')) or not all(
-                is_num(inv[k]) for k in ('min', 'max') if k in inv):
-            return 'min / max 至少给一个数值'
-        return None
-    if kind == 'changes':
-        if not (is_int(inv.get('within')) and inv['within'] >= 0 and is_num(inv.get('delta'))):
-            return 'changes 需要整数 within >= 0 和数值 delta'
-        if not isinstance(inv.get('event'), str):
-            return 'changes.event 必须是字符串 label'
-        frames = labels.get(inv['event'], [])
-        if not frames:
-            return f'事件 label {inv["event"]!r} 在事件表里找不到'
-        if len(frames) > 1:
-            return f'事件 label {inv["event"]!r} 在事件表里出现 {len(frames)} 次，无法确定基准帧'
-        if not 1 <= frames[0] < n:
-            return f'changes 的事件帧 {frames[0]} 必须在 [1, {n}) 内（需要 e-1 帧做基准）'
-        return None
-    return f'未知 kind: {kind!r}'
-
-
-def in_bounds(v, inv):
-    return v is not None and v >= inv.get('min', -math.inf) and v <= inv.get('max', math.inf)
-
-
-def eval_invariant(inv, values, labels, n):
-    series = values[inv['probe']]
-    if inv['kind'] == 'changes':
-        e = labels[inv['event']][0]
-        base = series[e - 1]
-        span = range(e, min(e + inv['within'], n - 1) + 1)
-        hits = [f for f in span if base is not None and series[f] is not None
-                and abs(series[f] - base - inv['delta']) < 1e-9]
-        measured = {'base': base, 'values': {f: series[f] for f in span}}
-        return ('pass' if hits else 'fail'), ([] if hits else list(span)), measured
-    a, b = inv['frames']
-    frames = range(a, b)
-    ok = [f for f in frames if in_bounds(series[f], inv)]
-    if inv['kind'] == 'always':
-        bad = [f for f in frames if f not in set(ok)]
-        return ('fail' if bad else 'pass'), bad, {f: series[f] for f in bad[:20]}
-    known = [series[f] for f in frames if series[f] is not None]
-    best = (min(known) if 'max' in inv else max(known)) if known else None
-    return ('pass' if ok else 'fail'), ([] if ok else list(frames)), {'closest': best}
-
-
-CHILD_TIMEOUT = 120  # seconds for import + probes over every frame
-CHILD = Path(__file__).resolve().parent / 'motion_qa_child.py'
-
-
-def resolve_source(rel, events_dir):
-    path = Path(rel) if Path(rel).is_absolute() else events_dir / rel
-    return path.resolve()
-
-
-def source_binding(module_path, data, events_dir):
-    """--module must be one of the hashed source_files, so edits cannot slip past."""
-    try:
-        listed = {resolve_source(rel, events_dir) for rel in (data or {}).get('source_files', {})}
-        ok = Path(module_path).resolve() in listed
-    except (OSError, ValueError):
-        ok = False
-    return result('causal.source_binding', 3, 'pass' if ok else 'fail',
-                  message='' if ok else '--module 不在事件表 source_files 里，无法确认源码未改')
-
-
-def run_child(module_path, n):
-    """Fresh interpreter (-I) with an empty pycache prefix: no preloaded siblings, no stale .pyc."""
-    with tempfile.TemporaryDirectory(prefix='motion_qa_') as tmp:
-        out = Path(tmp) / 'probes.json'
-        cmd = [sys.executable, '-I', '-X', f'pycache_prefix={Path(tmp) / "pycache"}',
-               str(CHILD), str(module_path), str(n), str(out)]
-        try:
-            proc = subprocess.run(cmd, capture_output=True, timeout=CHILD_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            return None, f'子进程超过 {CHILD_TIMEOUT}s 未结束'
-        except (OSError, ValueError) as exc:  # e.g. NUL in the module path
-            return None, f'子进程无法启动: {exc}'
-        tail = proc.stderr.decode(errors='replace')[-800:]
-        if proc.returncode != 0:
-            return None, f'子进程退出码 {proc.returncode}: {tail}'
-        try:
-            return json.loads(out.read_text(encoding='utf-8')), None
-        except (OSError, ValueError) as exc:
-            return None, f'子进程没有写出有效 JSON（模块可能调用了 SystemExit）: {exc} {tail}'
-
-
-def causal_checks(module_path, data, n, events_dir):
-    if not module_path:
-        return [result('causal', 3, 'skipped', message='因果层未检查（没有 --module）')]
-    binding = source_binding(module_path, data, events_dir)
-    doc, err = run_child(module_path, n)
+def causal_checks(module, data, rgb, stream, events_dir, out_dir=None):
+    """Returns (results, child doc or None)."""
+    if not module:
+        return [result('causal', 3, 'skipped', message='因果层未检查（没有 --module）')], None
+    if data is None:
+        return [result('causal', 3, 'skipped', message='跳过：事件表无效')], None
+    n, frames = len(rgb), rd.keyframes(data, len(rgb))
+    doc, err = run_child(module, n, frames)
     if err:
-        return [binding, result('causal.child', 3, 'fail', message=err)]
-    return [binding] + interpret_child(doc, data, n)
-
-
-def interpret_child(doc, data, n):
-    if 'import_error' in doc:
-        return [result('causal.import', 3, 'fail', message=f'导入失败: {doc["import_error"]}')]
-    if 'invariants_error' in doc:
-        return [result('causal.contract', 3, 'fail', message=doc['invariants_error'])]
-    if not doc.get('has_invariants') or doc.get('invariants') == []:
-        return [result('causal', 3, 'skipped', message='因果层未检查（模块没有 INVARIANTS）')]
-    if not doc.get('probes_callable') or not isinstance(doc.get('invariants'), list):
-        return [result('causal.contract', 3, 'fail', message='需要 probes(frame) 和 INVARIANTS 列表')]
-    labels = {}
-    for ev in (data or {}).get('events', []):
-        if isinstance(ev.get('label'), str):
-            labels.setdefault(ev['label'], []).append(ev['frame'])
-    return run_invariants(doc['invariants'], doc.get('frames', []), labels, n)
-
-
-def collect_values(frames, n, keys):
-    values, problems = {k: [None] * n for k in keys}, []
-    for f in range(n):
-        entry = frames[f] if f < len(frames) and isinstance(frames[f], dict) else {}
-        if 'error' in entry or 'values' not in entry:
-            problems.append({'frame': f, 'error': entry.get('error', '子进程没有该帧的结果')})
-            continue
-        for k in keys:
-            v = entry['values'].get(k)
-            if not is_num(v):
-                problems.append({'frame': f, 'error': f'缺少数值键 {k}'})
-            else:
-                values[k][f] = float(v)
-    return values, problems
-
-
-def run_invariants(invariants, frames, labels, n):
-    out, valid = [], []
-    for i, inv in enumerate(invariants):
-        err = invariant_error(inv, n, labels)
-        name = f'causal[{i}].{inv.get("kind") if isinstance(inv, dict) else "?"}'
-        if err:
-            out.append(result(name, 3, 'fail', message=f'断言非法: {err}'))
-        else:
-            valid.append((name, inv))
-    keys = sorted({inv['probe'] for _, inv in valid})
-    values, problems = collect_values(frames, n, keys)
-    if problems:
-        out.append(result('causal.probes', 3, 'fail', [p['frame'] for p in problems],
-                          problems[:20], 'probes() 抛异常或缺键'))
-    for name, inv in valid:
-        status, frames_, measured = eval_invariant(inv, values, labels, n)
-        out.append(result(f'{name}:{inv["probe"]}', 3, status, frames_, measured,
-                          json.dumps(inv, ensure_ascii=False)))
-    return out
+        return [source_binding(module, data, events_dir),
+                result('causal.child', 3, 'fail', message=err)], None
+    out = [source_binding(module, data, events_dir, doc.get('loaded_files', []))]
+    if 'import_error' not in doc:
+        out.append(rd.render_binding(doc, rgb, stream, frames, out_dir))
+    return out + interpret_child(doc, data, n), doc
 
 
 # ---------- orchestration ----------
@@ -353,15 +205,20 @@ def video_inputs(clip):
         stream = px.probe_stream(clip)
         rgb = px.decode_rgb(clip)
     except Exception as exc:  # noqa: BLE001
-        return None, None, [result('contract.video', 1, 'fail', message=f'成片无法解码: {exc}')]
+        return None, None, None, [result('contract.video', 1, 'fail', message=f'成片无法解码: {exc}')]
     if len(rgb) == 0:
-        return None, None, [result('contract.video', 1, 'fail', message='成片解码出 0 帧')]
+        return None, None, None, [result('contract.video', 1, 'fail', message='成片解码出 0 帧')]
     cfr, fps = px.cfr_check(stream)
-    return rgb, fps, [cfr]
+    return rgb, stream, fps, [cfr]
 
 
 def contract_checks(data, clip, n, fps, events_dir):
-    out = [coverage_check(data, n), event_range_check(data, n), source_hash_check(data, events_dir)]
+    if fps is None:  # VFR: the decoder resamples to the nominal rate, so n is not the frame count
+        coverage = result('contract.coverage', 1, 'skipped',
+                          message='成片是可变帧率，解码帧数不等于源帧数，先导出恒定帧率再核对 moving/holds 覆盖')
+    else:
+        coverage = coverage_check(data, n)
+    out = [coverage, event_range_check(data, n), source_hash_check(data, events_dir)]
     if data['clip'] != Path(clip).name:
         out.append(result('contract.clip_name', 1, 'fail', measured={'events': data['clip'],
                           'clip': Path(clip).name}, message='事件表 clip 与 --clip 文件名不一致'))
@@ -371,23 +228,65 @@ def contract_checks(data, clip, n, fps, events_dir):
     return out
 
 
+def out_dir_for(out):
+    if not out:
+        return None
+    try:
+        Path(out).resolve().parent.mkdir(parents=True, exist_ok=True)
+        return Path(out).resolve().parent
+    except (OSError, RuntimeError) as exc:
+        print(f'报告目录无法创建: {exc}', file=sys.stderr)
+        return None
+
+
+def visible(text):
+    return {ch for ch in text if not ch.isspace() and unicodedata.category(ch) != 'Cf'}
+
+
+def text_binding(doc, data, events_dir):
+    """What the SVG really shows must be in the manifest, have glyphs and a resolvable font."""
+    runs, out = doc.get('text_runs', []), []
+    shown = set().union(*(visible(t) for t, _ in runs)) if runs else set()
+    extra = sorted(shown - set().union(*(visible(t['text']) for t in data['texts'])))
+    if extra:
+        out.append(result('text.manifest', 2, 'fail', measured={'extra_chars': extra},
+                          message='render_svg 画出了事件表 texts 里没有的字符（字形和字号都没被检查）: '
+                          + ''.join(extra[:40])))
+    if runs:
+        missing, errors = missing_glyphs([{'text': t} for t, _ in runs], font_paths(data, events_dir))
+        out.append(result('text.svg_glyphs', 2, 'fail' if missing or errors else 'pass',
+                          measured={'missing': missing[:20], 'font_errors': errors},
+                          message='SVG 实际显示的字符缺字形' if missing or errors else ''))
+    if data['texts'] or runs or any(doc.get(k) for k in ('render_errors', 'use_text', 'style_sets_font')):
+        out.append(rd.font_family_check(doc, font_paths(data, events_dir)))
+    return out
+
+
 def run(clip, events, module=None, out=None):
+    try:
+        events_dir = Path(events).resolve().parent
+    except (OSError, RuntimeError, ValueError) as exc:
+        bad = result('contract.events', 1, 'fail', message=f'事件表路径无法解析: {exc}')
+        return summarize(clip, events, module, 0, [bad])
+    out_dir = out_dir_for(out)
     data, results = load_events(events)
-    rgb, fps, video = video_inputs(clip)
+    rgb, stream, fps, video = video_inputs(clip)
     results += video
     n = len(rgb) if rgb is not None else 0
     if data is not None and rgb is not None:
-        results += contract_checks(data, clip, n, fps, Path(events).resolve().parent)
+        results += contract_checks(data, clip, n, fps, events_dir)
         cuts = {ev['frame'] for ev in data['events'] if ev['phase'] == 'cut'}
         results += px.pixel_checks(rgb, data['holds'], data['moving'], cuts)
     if data is not None:
-        results += text_checks(data, Path(events).resolve().parent)
+        results += text_checks(data, events_dir)
     if rgb is not None:
-        results += causal_checks(module, data, n, Path(events).resolve().parent)
-    if out and rgb is not None:
+        causal, doc = causal_checks(module, data, rgb, stream, events_dir, out_dir)
+        if doc is not None and 'import_error' not in doc:
+            results += text_binding(doc, data, events_dir)
+        results += causal
+    if out_dir and rgb is not None:
         try:
-            Path(out).resolve().parent.mkdir(parents=True, exist_ok=True)
-            px.write_sheets(rgb, results, Path(out).resolve().parent)
+            px.write_sheets(rgb, results, out_dir)
         except OSError as exc:
             print(f'联系表写入失败: {exc}', file=sys.stderr)
     return summarize(clip, events, module, n, results)
@@ -421,7 +320,7 @@ def main(argv=None):
     try:
         Path(args.out).resolve().parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(json.dumps(report, ensure_ascii=False, indent=2))
-    except OSError as exc:
+    except (OSError, RuntimeError) as exc:
         print(f'报告写入失败: {exc}', file=sys.stderr)
     for r in report['results']:
         frames = f' frames={r["frames"][:8]}' if r['frames'] else ''
