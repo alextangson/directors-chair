@@ -1,18 +1,20 @@
 /**
  * 「起来的和卡住的，差在哪」（数据页规格 §K.67）：近 30 天发布、档位已定的作品按档位分组，列信号的组中位数；
- * 结论句挑最高一档和最低一档相对差最大的信号。外加「让总编辑读一读这批」要的纯文本。全部纯函数。
+ * 结论句按固定优先级（§O.89，创始人 11-06 定）：5 秒完播 → 2 秒跳出 → 收藏 → 转发，取第一个最高档和最低档
+ * 都有 ≥2 条读数的信号。外加「让总编辑读一读这批」要的纯文本。全部纯函数。
  */
 import { platformLabel } from "../lib";
 import { median } from "./data-lib";
 import type { Part } from "./data-answers";
 import {
-  ABS_ORDER, REL_ORDER, TIER_LABEL, availableSignals, recentWorks, signalReading, signalValue, tierOf,
+  ABS_ORDER, REL_ORDER, TIER_LABEL, TIER_SHORT, availableSignals, recentWorks, signalReading, signalValue, tierOf,
   type Baseline, type CurvePart, type RecentItem, type Signal, type SignalId, type TierKind,
 } from "./data-cohort";
 import type { DataRow, ManualData } from "./data-lib";
 import { PILLAR_LABEL, age31Reading, followsPer10kReading, readingTag } from "./data-position";
 
-export interface Group { kind: TierKind; count: number; med: Partial<Record<SignalId, number>> }
+/** med = 该档该信号的中位数；n = 该档有这项读数的条数 */
+export interface Group { kind: TierKind; count: number; med: Partial<Record<SignalId, number>>; n: Partial<Record<SignalId, number>> }
 export interface Groups { total: number; groups: Group[]; signals: Signal[] }
 
 export function tierGroups(rows: DataRow[], platform: string, base: Baseline): Groups {
@@ -23,12 +25,13 @@ export function tierGroups(rows: DataRow[], platform: string, base: Baseline): G
     .filter((x) => order.includes(x.kind));
   const groups = order.map((kind): Group => {
     const ws = decided.filter((x) => x.kind === kind).map((x) => signalReading(x.w));
-    const med: Group["med"] = {};
+    const med: Group["med"] = {}, n: Group["n"] = {};
     for (const s of signals) {
-      const m = median(ws.flatMap((r) => { const v = r ? signalValue(r, s.id) : null; return v === null ? [] : [v]; }));
-      if (m !== null) med[s.id] = m;
+      const vs = ws.flatMap((r) => { const v = r ? signalValue(r, s.id) : null; return v === null ? [] : [v]; });
+      const m = median(vs);
+      if (m !== null) { med[s.id] = m; n[s.id] = vs.length; }
     }
-    return { kind, count: ws.length, med };
+    return { kind, count: ws.length, med, n };
   });
   return { total: decided.length, groups, signals };
 }
@@ -37,18 +40,8 @@ const SHORT: Partial<Record<TierKind, string>> = { boom: "放量的", push: "加
 
 export const fmtSignal = (s: Signal, v: number, digits = 1): string => (s.pct ? `${v.toFixed(digits)}%` : v.toFixed(1));
 
-/** 相对差：|a−b| ÷ 两者均值 */
-const relGap = (a: number, b: number): number => (a + b === 0 ? 0 : Math.abs(a - b) / ((Math.abs(a) + Math.abs(b)) / 2));
-
-/** 相对差从大到小的信号（两头都有中位数的才算） */
-export function rankedSignals(g: Groups): Array<{ s: Signal; top: number; bottom: number; gap: number }> {
-  const present = g.groups.filter((x) => x.count > 0);
-  const top = present[0], bottom = present[present.length - 1];
-  return g.signals.flatMap((s) => {
-    const a = top?.med[s.id], b = bottom?.med[s.id];
-    return a === undefined || b === undefined ? [] : [{ s, top: a, bottom: b, gap: relGap(a, b) }];
-  }).sort((x, y) => y.gap - x.gap);
-}
+/** §O.89 结论句挑信号的固定顺序 */
+export const HEADLINE_ORDER: SignalId[] = ["completion5s", "bounce2s", "favPerK", "sharePerK"];
 
 export function groupAnswer(g: Groups): { parts: Part[]; key: SignalId | null } {
   const present = g.groups.filter((x) => x.count > 0);
@@ -57,17 +50,16 @@ export function groupAnswer(g: Groups): { parts: Part[]; key: SignalId | null } 
   const top = present[0], bottom = present[present.length - 1];
   const thin = [top, bottom].filter((x) => x.count < 2);
   if (thin.length) return { parts: [{ text: `${thin.map((x) => `${SHORT[x.kind]}只有 ${x.count} 条`).join("、")}，先不比` }], key: null };
-  const ranked = rankedSignals(g);
-  if (!ranked.length) return { parts: [{ text: "这几项信号两头都缺读数，先不比" }], key: null };
-  const [first, second] = ranked;
-  const mids = present.slice(1, -1).flatMap((x) => (x.med[first.s.id] === undefined ? [] : [`${SHORT[x.kind]} ${fmtSignal(first.s, x.med[first.s.id]!, 0)}`]));
-  const word = first.bottom < first.top ? "只有" : "有";
-  const parts: Part[] = [
-    { text: `差得最开的是${first.s.label}：${SHORT[top.kind]}中位 ${fmtSignal(first.s, first.top, 0)}，${mids.map((m) => `${m}，`).join("")}` },
-    { text: `${SHORT[bottom.kind]}${word} ${fmtSignal(first.s, first.bottom, 0)}`, hot: true },
-  ];
-  if (second) parts.push({ text: `；${second.s.label} ${fmtSignal(second.s, second.top, 0)} 对 ${fmtSignal(second.s, second.bottom, 0)}` });
-  return { parts, key: first.s.id };
+  const id = HEADLINE_ORDER.find((k) => g.signals.some((s) => s.id === k) && (top.n[k] ?? 0) >= 2 && (bottom.n[k] ?? 0) >= 2);
+  const s = g.signals.find((x) => x.id === id);
+  if (!s) return { parts: [{ text: "这几项信号两头都不到 2 条读数，先不比" }], key: null };
+  return {
+    parts: [
+      { text: `${s.label}：${TIER_SHORT[top.kind]} ${fmtSignal(s, top.med[s.id]!, 0)}，` },
+      { text: `${TIER_SHORT[bottom.kind]} ${fmtSignal(s, bottom.med[s.id]!, 0)}`, hot: true },
+    ],
+    key: s.id,
+  };
 }
 
 // ── 让总编辑读一读这批（纯文本）────────────────────────────────────────────

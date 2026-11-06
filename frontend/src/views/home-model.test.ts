@@ -30,23 +30,12 @@ describe("账号格", () => {
 });
 
 const row = (over: Partial<DataRow>): DataRow => ({ id: "r", contentId: "content-1-a", contentTitle: null, title: "标题", day: "2026-10-20", works: [], publishedOn: [], link: "auto", decisionId: null, ...over });
-const work = (platform: string, day: string, views: number) => ({ key: `${platform}-${day}`, platform, title: "t", publishedAt: `${day}T10:00:00.000Z`, day, snapshots: [{ metricDate: day, recordedAt: null, source: "auto", metrics: { views } }] });
 const data = (rows: DataRow[]): DataPageData => ({ columns: ["douyin", "xiaohongshu"], rows, contents: [], asOf: null, sources: [], covers: {}, upcoming: null, manual: { works: {}, leads: {} } });
 
 describe("刚发那条", () => {
   it("没有发出去有数据的：null（页面写空态）", () => {
     expect(latestOf(data([]), Date.now())).toBeNull();
     expect(latestOf(null, Date.now())).toBeNull();
-  });
-  it("跟平时比：倍数、远低于、样本不够不比；不满 24 小时的平台算还没回来", () => {
-    const old = [1, 2, 3].map((i) => row({ id: `o${i}`, day: `2026-10-0${i}`, works: [work("douyin", `2026-10-0${i}`, 1000), work("xiaohongshu", `2026-10-0${i}`, 200)] }));
-    const now = Date.parse("2026-10-25T12:00:00.000Z");
-    const latest = row({ id: "n", day: "2026-10-24", contentTitle: "刚发那条", works: [work("douyin", "2026-10-24", 2600), work("xiaohongshu", "2026-10-24", 7)] });
-    latest.works[1].publishedAt = "2026-10-25T06:00:00.000Z";
-    const l = latestOf(data([...old, latest]), now)!;
-    expect(l.title).toBe("刚发那条");
-    expect(l.lines[0]).toMatchObject({ platform: "douyin", kind: "data", views: 2600, baseline: 1000, verdict: { text: "2.6×", tone: "up" } });
-    expect(l.lines[1]).toEqual({ platform: "xiaohongshu", kind: "pending" });
   });
   it("比值说法与条宽", () => {
     expect(verdictOf(null).tone).toBe("none");

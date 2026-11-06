@@ -13,7 +13,7 @@ import { DerivativeDispatchPanel } from "./DerivativeDispatch";
 import { topicSourceLabel, type BoardItem, type BoardTopic } from "./board-columns";
 import { PGlyph, StateGlyph } from "./pipeline-glyphs";
 import {
-  DEST_LABEL, REVIEW_LABEL, canReshoot, canSkipRow, destLabel, meterRows, meterTone, mmdd, showMeter, skippedLine, stateIcon, statusLine, topicAgeLine,
+  DEST_LABEL, REVIEW_LABEL, cardMeta, destDots, canReshoot, canSkipRow, destLabel, meterRows, meterTone, mmdd, showMeter, skippedLine, stateIcon, statusLine, topicAgeLine,
   type DestRow, type ThemeCard,
 } from "./pipeline-model";
 
@@ -150,6 +150,24 @@ function Expanded(p: { card: ThemeCard; open: (id: string) => void; reload: () =
   </div>;
 }
 
+/** §Q.95：去向改成一排平台小标后，仍要露在外面的文字行 = 重拍要你去撤、和平台无关的例外（§N.80） */
+const stillLine = (x: { key: string; platform: string | null }) => x.key.startsWith("cancel-") || !x.platform;
+
+function MetaLine({ card }: { card: ThemeCard }) {
+  const m = cardMeta(card);
+  return <span className={"pl-frac" + (m.tone === "none" ? "" : ` ${m.tone}`)}>{m.text}</span>;
+}
+
+/** §Q.95：一排平台小标，右下角状态点（颜色 = 页头图例）；悬停或键盘聚焦看原来那一行字，Esc 收起 */
+export function DestMarks({ card }: { card: ThemeCard }) {
+  const dots = destDots(card);
+  if (!dots.length) return null;
+  return <div className="pl-dests">
+    {dots.map((d) => <span key={d.key} className={`pl-dest ${d.tone}`} tabIndex={0} data-tip={d.text} aria-label={d.text}
+      onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}><PGlyph id={d.platform} /></span>)}
+  </div>;
+}
+
 export interface CardDrag { onDragStart: (item: BoardItem) => void; onDragEnd: () => void }
 
 export function ThemeCardView(p: { card: ThemeCard; expanded: boolean; busy: boolean; toggle: () => void; open: (id: string) => void; reload: () => Promise<void>; onMenu: (open: boolean) => void } & CardDrag) {
@@ -164,11 +182,12 @@ export function ThemeCardView(p: { card: ThemeCard; expanded: boolean; busy: boo
     <div className="pl-ft">
       {showMeter(card)
         ? <>{card.required > 0 && <span className="pl-meter" aria-label="去向">{meterRows(card).map((r, i) => <i key={i} className={meterTone(r.state) === "done" ? "" : meterTone(r.state)} />)}</span>}
-          <span className="pl-frac">{card.required > 0 ? `${card.sent}/${card.required} 已发` : "没定去向"}</span></>
+          <MetaLine card={card} /></>
         : null}
       <span className="d">{mmdd(card.date)}</span>
     </div>
-    {!p.expanded && ex.map((x) => <div key={x.key} className={"pl-ex" + (x.hot ? " hot" : x.amber ? " amber" : "")}>{x.platform ? <PGlyph id={x.platform} /> : <StateGlyph kind="fail" />}{x.text}</div>)}
+    {!p.expanded && showMeter(card) && <DestMarks card={card} />}
+    {!p.expanded && (showMeter(card) ? ex.filter(stillLine) : ex).map((x) => <div key={x.key} className={"pl-ex" + (x.hot ? " hot" : x.amber ? " amber" : "")}>{x.platform ? <PGlyph id={x.platform} /> : <StateGlyph kind="fail" />}{x.text}</div>)}
     {p.expanded && <Expanded card={card} open={p.open} reload={p.reload} onMenu={p.onMenu} />}
   </article>;
 }

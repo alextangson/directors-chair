@@ -88,7 +88,7 @@ function ledgerSummary(ledger: Ledger | null, err: string | null): string {
 export function LedgerCard() {
   const { ledger, err } = useLedger();
   return (
-    <Fold summary={ledgerSummary(ledger, err)} className="data-ledger">
+    <Fold icon="target" summary={ledgerSummary(ledger, err)} className="data-ledger">
       <div className="dq-q">盲预测和实际对得上吗（只读）</div>
       {err && <p className="data-err">账本读不出来：{err}</p>}
       {ledger && <Summary s={ledger.summary} />}

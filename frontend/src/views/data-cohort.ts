@@ -280,3 +280,24 @@ export function recentAnswer(items: RecentItem[]): Part[] {
   });
   return parts;
 }
+
+// ── 第四批：档位小标签、回流停了的小标签（§O.85–86）────────────────────────────
+
+/** 档位短名（小标签、横条图例用） */
+export const TIER_SHORT: Record<TierKind, string> = {
+  boom: "放量", push: "加推", pool: "卡池", better: "好于平时", same: "差不多", worse: "低于平时",
+  testing: "还在测", stopped: "数据停了", noread: "没同龄读数", nodata: "没回来", thin: "平时样本少",
+};
+
+/** §O.86：出现的档位和条数，按从高到低 */
+export function tierCounts(items: RecentItem[]): Array<{ kind: TierKind; count: number }> {
+  return SUMMARY_ORDER.flatMap((kind) => {
+    const count = items.filter((i) => i.tier.kind === kind).length;
+    return count ? [{ kind, count }] : [];
+  });
+}
+
+/** §O.85：「抖音停在 11-02 · 视频号停在 10-29」（原因和几天没更新放悬停，用 staleText） */
+export function stalePill(list: Stale[]): string {
+  return list.map((s) => `${platformLabel(s.platform)}停在 ${s.lastDay.slice(5)}`).join(" · ");
+}

@@ -132,6 +132,32 @@ export function positionAnswer(s: PositionStats): Part[] {
   return parts;
 }
 
+// ── 第四批（§O.90）：状态小标签、进度条、露在外面的提醒 ───────────────────────
+
+/** 标题旁的小标签：「还早 · 发了 N 条」/「到验收日 · 达标 N 项」 */
+export function positionBadge(s: PositionStats): string {
+  if (!s.reviewDue) return `还早 · 发了 ${s.newWorks.length} 条`;
+  return `到验收日 · 达标 ${[s.aD7.met, s.aAge.met, s.bc.met, s.leads.met].filter((m) => m === true).length} 项`;
+}
+
+const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
+
+/** 进度 = 数值 ÷ 目标，上限 100%；没样本 = 0 */
+export const goalProgress = (g: Goal, target: number): number => (g.value === null ? 0 : clamp01(g.value / target));
+
+/** 线索格：「讲公司 ÷ 5」和「问合作 ÷ 2」取较小的；还没开始记 = 0 */
+export function leadsProgress(l: PositionStats["leads"]): number {
+  if (!l.weeks) return 0;
+  const g = POSITIONING.goals;
+  return clamp01(Math.min(l.company / g.leadsCompany, l.coop / g.leadsCoop));
+}
+
+/** 必须你动手的（§N.80）：没标支柱、线索还没开始记；验收日之后不再催 */
+export function positionAlerts(s: PositionStats): string[] {
+  if (s.reviewDue) return [];
+  return [s.unlabeled ? `${s.unlabeled} 条还没标支柱` : "", s.leads.weeks ? "" : "线索还没开始记"].filter(Boolean);
+}
+
 // ── 手填弹层的输入（§L.71、§L.73）：留空 = 不改；前端先挡一遍，服务端还会再校验 ─────────────
 
 export type ManualInput = { follows: string; views: string; age31: string };

@@ -3,7 +3,7 @@
  * →「新定位走得对不对」→ 底部折叠（写法实验、预测账本、全部作品）。
  * 数据同源 GET /api/data；同龄口径在 data-cohort、分组在 data-groups、定位验收在 data-position，都是纯算。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkCjkFriendly from "remark-cjk-friendly";
@@ -22,7 +22,10 @@ import { Fold } from "./DataQCard";
 import { RecentCard } from "./DataRecent";
 import { GroupsCard } from "./DataGroups";
 import { PositionCard } from "./DataPosition";
-import { availableSignals, baseline, recentItems, shanghaiDate, stalePlatforms, staleText, type Stale } from "./data-cohort";
+import { availableSignals, baseline, recentItems, shanghaiDate, stalePill, stalePlatforms, staleText, type Stale } from "./data-cohort";
+import { Tip } from "./DataTip";
+import { Icon } from "../components/Icon";
+import { PGlyph } from "./pipeline-glyphs";
 import { chiefText, tierGroups } from "./data-groups";
 import {
   COVER_CAPTURE_PLATFORMS, audienceGaps, fmtViews, monthLabel, pickMonth, platformCards, pullLine, rowsInPeriod,
@@ -51,15 +54,22 @@ function usePullStatus() {
   return { rows, err };
 }
 
-/** §J.64 回流停了一行；没停但回流有别的毛病（写入权被拒、连不上浏览器…）照旧变红写原因（§G.43） */
+/** §O.85 回流停了 / 回流有毛病：标题行右侧一个小标签（多平台合一句），原因和几天没更新在悬停；动作始终露在外面（§N.80） */
 function PullAlert(props: { pull: ReturnType<typeof usePullStatus>; stale: Stale[]; openSettings: () => void }) {
   const { pull, stale } = props;
-  const go = <button className="data-link" onClick={props.openSettings}>去设置处理 →</button>;
   // 别的平台停了也不能盖住观众年龄缺口（创始人的视频号回流常年关着，一盖就永远看不到）
   const gaps = audienceGaps(pull.rows);
-  if (stale.length) return <p className="data-stale" role="alert">{staleText(stale)}{gaps ? `${gaps}。` : ""}{go}</p>;
-  const problem = pullLine(pull.rows, pull.err).problem;
-  return problem ? <p className="data-stale" role="alert">{problem}{go}</p> : null;
+  const problem = stale.length ? null : pullLine(pull.rows, pull.err).problem;
+  if (!stale.length && !problem) return null;
+  const login = stale.some((s) => s.reason?.includes("登录")) || Boolean(problem?.includes("登录"));
+  const tip = stale.length ? `${staleText(stale)}${gaps ? `${gaps}。` : ""}` : problem;
+  const label = stale.length ? stalePill(stale) : problem === gaps ? "观众年龄没抓全" : "回流出了问题";
+  return (
+    <p className="data-pill" role="alert">
+      <Tip tip={tip} className="data-pill-t"><Icon name="warn" size={14} />{label}</Tip>
+      <button className="data-link" onClick={props.openSettings}>{login ? "去登录 →" : "去设置 →"}</button>
+    </p>
+  );
 }
 
 function RetroView({ file, onClose }: { file: string; onClose: () => void }) {
@@ -106,7 +116,7 @@ function AllWorks(props: { data: DataPageData; onChanged: () => void; openEditor
   const { month, fallback } = pickMonth(data.rows, Date.now());
   const rows = rowsInPeriod(data.rows, period, month);
   return (
-    <Fold summary={`全部作品 · ${data.rows.length} 条（按月、一行一条视频，各平台原始数字）`}>
+    <Fold icon="list" summary={`全部作品 · ${data.rows.length} 条`}>
         <>
           <div className="data-seg" role="tablist">
             {(["month", "all"] as const).map((p) => (
@@ -156,7 +166,7 @@ function useDataPage() {
   return { data, err, busy, load };
 }
 
-function PlatformPanels(props: { data: DataPageData; platform: string; staleToday: string | null; onChanged: () => void; openEditor: (id: string) => void; openSettings: () => void; openRetro: () => void }) {
+function PlatformPanels(props: { data: DataPageData; platform: string; staleToday: string | null; onChanged: () => void; openEditor: (id: string) => void; openSettings: () => void; openRetro: () => void; position: ReactNode }) {
   const { data, platform } = props;
   const base = baseline(data.rows, platform);
   const items = recentItems(data.rows, platform, base, props.staleToday);
@@ -164,8 +174,11 @@ function PlatformPanels(props: { data: DataPageData; platform: string; staleToda
   const groups = tierGroups(data.rows, platform, base);
   return (
     <>
-      <RecentCard platform={platform} items={items} base={base} signals={signals} data={data} onChanged={props.onChanged} openEditor={props.openEditor} openSettings={props.openSettings} />
-      {items.length > 0 && <GroupsCard groups={groups} chiefText={() => chiefText(platform, items, base, groups, data.manual)} openRetro={props.openRetro} />}
+      <RecentCard key={platform} platform={platform} items={items} base={base} signals={signals} data={data} onChanged={props.onChanged} openEditor={props.openEditor} openSettings={props.openSettings} />
+      <div className="data-grid2">
+        {items.length > 0 && <GroupsCard groups={groups} chiefText={() => chiefText(platform, items, base, groups, data.manual)} openRetro={props.openRetro} />}
+        {props.position}
+      </div>
     </>
   );
 }
@@ -199,14 +212,14 @@ export function ReportView(props: { openEditor: (id: string) => void; openSettin
       <div className="data-bar">
         <h1 className="page-title">数据</h1>
         <div className="data-tabs" role="tablist" aria-label="看哪个平台">
-          {TABS.map((p) => <button key={p} role="tab" aria-selected={tab === p} className={tab === p ? "is-on" : ""} onClick={() => setTab(p)}>{platformLabel(p)}</button>)}
+          {TABS.map((p) => <button key={p} role="tab" aria-selected={tab === p} className={tab === p ? "is-on" : ""} onClick={() => setTab(p)}><PGlyph id={p} />{platformLabel(p)}</button>)}
         </div>
+        <PullAlert pull={pull} stale={stale} openSettings={props.openSettings} />
       </div>
       {err && <p className="data-err" role="alert">刷新失败：{err}（下面是上次读到的数据）</p>}
-      <PullAlert pull={pull} stale={stale} openSettings={props.openSettings} />
-      <PlatformPanels data={data} platform={tab} staleToday={stale.some((s) => s.platform === tab) ? shanghaiDate(now) : null} onChanged={load} openEditor={props.openEditor} openSettings={props.openSettings} openRetro={openLatestRetro} />
+      <PlatformPanels data={data} platform={tab} staleToday={stale.some((s) => s.platform === tab) ? shanghaiDate(now) : null} onChanged={load} openEditor={props.openEditor} openSettings={props.openSettings} openRetro={openLatestRetro}
+        position={<PositionCard data={data} now={now} onChanged={load} />} />
       {retro && <RetroView file={retro} onClose={() => setRetro(null)} />}
-      <PositionCard data={data} now={now} onChanged={load} />
       <ExperimentsCard retro={retro} onOpenRetro={setRetro} retros={retros} />
       <LedgerCard />
       <AllWorks data={data} onChanged={load} openEditor={props.openEditor} />

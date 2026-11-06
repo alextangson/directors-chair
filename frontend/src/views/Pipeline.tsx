@@ -15,6 +15,7 @@ import { useWriters } from "./hand-off";
 import type { HostId } from "./onboarding/connect-api";
 import { dropAction, type BoardColumn, type BoardItem } from "./board-columns";
 import { StagePie } from "./pipeline-glyphs";
+import { Icon } from "../components/Icon";
 import { ThemeCardView, TopicCardView } from "./PipelineCard";
 import { ReviewInbox } from "./review/ReviewInbox";
 import type { InboxItem } from "./review/review-model";
@@ -220,7 +221,9 @@ function ColumnHead(p: { col: PipelineColumn; n: number; supply?: TopicSupply; o
       </details>
       <button className="plus" style={{ marginLeft: 8 }} title="新想法" onClick={() => void newIdea().then(p.reload)}>＋</button></>}
   </div>
-    {p.col === "选题" && p.supply?.short && <div className="pl-short" role="status" title={p.supply.reason ?? undefined}><i />今天只找到 {p.supply.today} 条{p.supply.reason ? ` · ${p.supply.reason}` : ""}</div>}</>;
+    {p.col === "选题" && p.supply?.short && <div className="pl-short" role="status"><i />今天只找到 {p.supply.today} 条
+      {p.supply.reason && <span className="pl-tip" tabIndex={0} data-tip={p.supply.reason} aria-label={p.supply.reason}
+        onKeyDown={(e) => { if (e.key === "Escape") e.currentTarget.blur(); }}><Icon name="info" size={14} /></span>}</div>}</>;
 }
 
 function Shown<T>(p: { items: T[]; expanded: boolean; onMore: () => void; render: (t: T) => React.ReactNode }) {

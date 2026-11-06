@@ -226,3 +226,37 @@ export function withPendingReviews(card: ThemeCard, pending: ReadonlyMap<string,
   });
   return hit ? { ...card, destinations } : card;
 }
+
+// ── 第四批 §Q.95–96：卡上一排平台小标 + 状态点、meta 行一句最要紧的 ─────────────
+
+/** 状态点颜色与页头图例一一对应：已发 ink、已定时灰、待核琥珀、在做浅灰、待你定 / 没发成 hot、没开始空心圈 */
+export interface DestDot { key: string; platform: string; tone: MeterTone; text: string }
+
+/** 卡上要画的去向：不出且没发的不画；等新成片算在做、派生稿等你认算待核（同原来卡上的琥珀行） */
+export function destDots(card: Pick<ThemeCard, "destinations">): DestDot[] {
+  return card.destinations.filter((r) => (r.required || r.content_id) && !(r.skipped && r.state !== "已发")).map((r) => {
+    const name = `${destLabel(r.platform)}${r.tag ? ` ${r.tag}` : ""}`;
+    // 已发 / 已定时 / 待核的行挂着待认的派生稿：状态照旧，等你认另起一句（withPendingReviews 特意保留了这些状态）
+    const kept = r.review && (r.state === "已发" || r.state === "已定时" || r.state === "待核");
+    const tone: MeterTone = r.paused ? "wip" : r.review && !kept ? "check" : meterTone(r.state);
+    const base = r.paused ? `${name} 等新成片` : r.review && !kept ? REVIEW_LABEL[r.review].waiting : `${name} ${r.detail || r.state}`;
+    const text = kept && r.review ? `${base} · ${REVIEW_LABEL[r.review].waiting}` : base;
+    return { key: `${r.platform}-${r.content_id ?? "none"}-${r.tag ?? ""}`, platform: r.platform, tone, text };
+  });
+}
+
+/** meta 行：有要你处理的写最要紧的一句（没发成 > 等你定 > 要你去撤 > 稿等你认 > 等核对），否则「N/M 已发」 */
+export function cardMeta(card: Pick<ThemeCard, "destinations" | "reshoot" | "sent" | "required">): { text: string; tone: "hot" | "check" | "none" } {
+  const n = (pick: (d: DestRow) => boolean) => card.destinations.filter((d) => (d.required || d.content_id) && !d.paused && pick(d)).length;
+  const failed = n((d) => !d.review && d.state === "没发成");
+  const ask = n((d) => !d.review && d.state === "待你定");
+  const cancel = card.reshoot?.to_cancel.length ?? 0;
+  const review = new Set(card.destinations.filter((d) => d.review && d.content_id).map((d) => d.content_id)).size;
+  const check = n((d) => !d.review && d.state === "待核");
+  if (failed) return { text: `${failed} 个没发成`, tone: "hot" };
+  if (ask) return { text: `${ask} 个等你定`, tone: "hot" };
+  if (cancel) return { text: `${cancel} 个要你去撤`, tone: "hot" };
+  if (review) return { text: `${review} 篇稿等你认`, tone: "check" };
+  if (check) return { text: `${check} 个等核对`, tone: "check" };
+  return { text: card.required > 0 ? `${card.sent}/${card.required} 已发` : "没定去向", tone: "none" };
+}
