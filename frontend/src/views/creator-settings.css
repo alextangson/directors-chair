@@ -1,0 +1,44 @@
+.creator-settings { display: grid; gap: var(--s5); padding: var(--s3) 0 var(--s6); }
+.creator-settings h3 { font-size: var(--fs-lg); margin: 0 0 var(--s2); }
+.creator-settings h4 { font-size: var(--fs-md); font-weight: 600; }
+.creator-settings p, .cs-more button span, .cs-flow ol { color: var(--text-2); font-size: var(--fs-sm); }
+.creator-settings [role="alert"], .cs-actions .cs-remove { color: var(--danger); }
+.creator-settings .cs-success { color: var(--success); margin-bottom: var(--s3); }
+.cs-sheet { padding: 0 var(--s5); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.cs-line, .cs-actions, .cs-more button { display: flex; align-items: center; gap: var(--s3); padding: var(--s4) 0; }
+.cs-line > div, .cs-line > p { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.cs-line > button { flex-shrink: 0; }
+.cs-sheet > * + *, .cs-time { border-top: 1px solid var(--line-soft); }
+.cs-time { padding: var(--s3) 0; }
+.cs-logos, .cs-logos > span, .cs-choices, .cs-choices label { display: flex; align-items: center; gap: var(--s2); }
+.cs-logos, .cs-choices { flex-wrap: wrap; column-gap: var(--s4); padding-top: var(--s2); }
+.cs-logos > span { font-size: var(--fs-sm); }
+.cs-editor { background: var(--bg); border: 1px solid var(--line-soft); margin-bottom: var(--s4); padding: var(--s4); }
+.cs-editor fieldset { border: none; min-inline-size: 0; }
+.cs-editor legend { font-weight: 600; }
+.cs-editor input, .cs-editor select { width: 100%; min-width: 0; height: var(--h-md); padding-inline: var(--s2); background: var(--card); color: var(--ink); font: inherit; border: 1px solid var(--border); border-radius: var(--radius); }
+.cs-choices input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--ink); }
+.cs-choices label, .creator-settings summary { cursor: pointer; }
+.cs-fields { display: grid; gap: var(--s3); grid-template-columns: minmax(100px, 1.45fr) 1fr 1fr 1fr; padding-top: var(--s3); }
+.cs-fields label { display: grid; gap: var(--s1); font-size: var(--fs-sm); min-width: 0; }
+.cs-editor p { margin-top: var(--s3); }
+.cs-actions { padding-bottom: 0; justify-content: flex-end; }
+.cs-actions .cs-remove { margin-right: auto; }
+.cs-flow { padding: var(--s3) 0; }
+.cs-flow ol { margin: var(--s2) 0 var(--s1) var(--s5); }
+.cs-flow li { padding: var(--s1) 0; }
+.cs-more summary { font-weight: 600; padding: var(--s1) 0 var(--s2); }
+.cs-more button { width: 100%; border-radius: 0; border-style: none; justify-content: space-between; text-align: left; }
+.cs-more button + button { border-top: 1px solid var(--line-soft); }
+.cs-more button:hover { text-decoration: underline; }
+.set-tabs { flex-wrap: wrap; }
+.settings .cs-back { padding-left: 0; color: var(--text-2); }
+.settings .cs-area { margin-block: var(--s3); padding: var(--s2) var(--s4); border: 1px solid var(--border); border-radius: var(--radius-card); background: var(--card); }
+.settings .cs-area > summary { font-weight: 600; }
+.settings .cs-fold > summary { cursor: pointer; padding: var(--s2) 0; }
+@media (max-width: 740px) {
+  .cs-sheet { padding: 0 var(--s3); }
+  .cs-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cs-actions, .cs-more button { flex-wrap: wrap; }
+  .cs-logos { gap: var(--s2); }
+}

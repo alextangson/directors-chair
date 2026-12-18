@@ -90,7 +90,7 @@ npm run restart
 
 配置只有**一张端点表**：填过的每个端点（地址 + Key + 模型清单）在里面存一份，主端点、备用端点、四个岗位、对话里的模型切换器全部指向它——同一把 Key 不用填四遍。
 
-要用内置引擎，打开工作台的「设置 → 模型 → 模型 · 端点与岗位」，最少填一个端点：主端点必填，其余全可缺省。只靠接上的 Claude Code / Codex / WorkBuddy 写稿可以一个都不填（但工作台右栏的对话要用它）；选题雷达、复盘、人设、每日摘要要用你自己的钥匙（DeepSeek 最省事）。
+桌面助手可以直接接收任务。已安装的 Gemini 命令行工具沿用自己的配置，本机配乐无需在后台重填密钥。使用内置聊天、雷达、复盘或每日摘要时，到「设置 → 更多设置 → 后台模型」配置主服务，其他服务按需添加。
 
 | 位置 | 作用 | 缺省 |
 |---|---|---|
@@ -222,6 +222,17 @@ autocrew host dsh
 
 默认观察30天，可传 `days`（1—366）、`platform`、`focus`。累计值与期间增量分开，缺失字段不补0，待复核数据不进入基线，只有正好第7天的日快照才计入D+7。更新后需在安全重启服务、宿主刷新MCP工具列表后使用。详见 [账号洞察设计与验收](docs/account-insights-design.md)。
 
+### 个人 IP 口播剪辑与发布
+
+给已连接的助手原片或项目标题，从[视频会话](skills/video-session/SKILL.md)接着做。[剪辑](skills/personal-ip-video-loop/SKILL.md)沿用已有工程和已批准素材。原创配乐可用已授权的 Gemini，调用前核对预算并预检。
+
+```text
+转录、确定保留主旨 ─┬─ 立即选封面文字 → 本人选横竖图 ─┐
+                    └─ 继续剪辑与混音 → 本人审片 ─────┴─ 登记 → 核账号空档 → 授权后定时
+```
+
+在「设置 → 发布安排」选择常用平台和账号时段，也可按次指定。设置时段不会自动投稿。[发布](skills/publish-content/SKILL.md)前逐平台核对审批、登记和授权，提交后核实回执。旧服务可以在对话选字，专用选字卡和账号排期表需要新版服务。
+
 ### 宿主写稿
 
 全平台写稿（含视频派生的公众号）走 `autocrew_draft`，照 `write-script` 技能：`start` 建稿或接手 → 宿主自己调研并用 `verify_quote` 逐字核引文 → 创始人选立意与体裁，`angle` 照抄他的原话 → `save`（带 `base_version`）存一版、按意见改 → `prepare_final` 出出处清单，创始人在工作台点「定了」。对标爆款查 `autocrew_benchmark`；选题用 `topic-scout` 技能。
@@ -253,7 +264,7 @@ MCP 初始化自带流程说明，亦可读取 `autocrew://writing-guide`。只�
 #### 一键接入
 
 首次打开工作台的引导会列出这台电脑上找到的 Claude Code、Codex、WorkBuddy，选好后点「一键接上」；之后在
-「设置 → 接入更多 → 宿主」里每个宿主一行，可以接上、断开、看上次使用时间。命令行是同一套实现：
+「设置 → 管理连接」里每个桌面助手一行，可以接上、断开、看上次使用时间。命令行是同一套实现：
 
 ```bash
 npm start                      # 先起服务
@@ -272,7 +283,7 @@ autocrew disconnect claude
 | 宿主 | 一键接入实际做的事 |
 | --- | --- |
 | Claude Code | `claude mcp add --scope user autocrew -e AUTOCREW_HOST=claude-code -- <node> <仓库>/bin/autocrew.mjs mcp`。命令行和 **Claude 桌面版的 Code 页**都读这份用户级配置，新开一个会话就能用。PATH 上没有 `claude` 时用桌面版自带的那个；都找不到才直接改 `~/.claude.json`（先备份），此时要新开会话，Claude 开着时可能把改动盖掉 |
-| Codex | `codex mcp add autocrew --env AUTOCREW_HOST=codex -- <node> <仓库>/bin/autocrew.mjs mcp`，不再需要 export 环境变量。Codex 和 Claude Code 能力一样：写稿、审稿、剪辑、发布准备都能做；审片、认稿、选封面、「我发了」只有你在工作台点 |
+| Codex | `codex mcp add autocrew --env AUTOCREW_HOST=codex -- <node> <仓库>/bin/autocrew.mjs mcp`，不再需要 export 环境变量。Codex 和 Claude Code 能力一样：写稿、审稿、剪辑、发布准备都能做；你在对话或工作台选封面、审成片，定稿在工作台确认，发布另核授权 |
 | WorkBuddy | 把一条 `autocrew` 合并进 `~/.workbuddy/mcp.json`（别的条目原样保留，文件读不懂就不写）。重启 WorkBuddy 后生效。之后在稿件页或对话栏点「复制给 WorkBuddy」，把那句话粘进 WorkBuddy 就能接着处理这篇稿 |
 | dsh | 走进程内工具桥，见 `adapters/dsh/README.md`；`autocrew host dsh` 打印步骤 |
 

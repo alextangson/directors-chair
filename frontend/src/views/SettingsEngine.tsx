@@ -195,10 +195,9 @@ export function EngineSection() {
   };
 
   return (
-    <Section title="模型 · 端点与岗位" status={configured ? "已配置" : "未配置"} on={configured}>
+    <Section title="后台模型" status={configured ? "已配置" : "未配置"} on={configured}>
       <p className="muted">
-        跑通「调研 → 立意 → 写稿」只要一个主端点。备用端点在主线挂掉时顶上；岗位分配是可选的加强，
-        不配就全部跟随主端点。
+        只用桌面助手时，这里可以留空。使用内置聊天、选题雷达或复盘时，请先配置主服务。
       </p>
 
       {liveWarnings.map((w) => (
@@ -213,6 +212,8 @@ export function EngineSection() {
         <p key={`${e}-${i}`} className="mono set-test-fail">✗ {e}</p>
       ))}
 
+      <details className="cs-fold">
+        <summary>配置后台模型、备用服务和岗位</summary>
       <ProviderTable
         rows={rows}
         health={health?.providers ?? []}
@@ -316,6 +317,7 @@ export function EngineSection() {
         <span className="muted mono">端点表、主端点、备用、岗位一次提交；任一条不合格就整次拒绝，文件不动。</span>
       </div>
       <OfferSwitch offer={offerSnap.offer} />
+      </details>
     </Section>
   );
 }

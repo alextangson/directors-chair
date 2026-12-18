@@ -159,19 +159,31 @@ function shapeAsset(id: string, a: Json): SnapshotAsset {
 export async function buildSnapshot(live: LiveTimeline, projectId: string): Promise<Read<Snapshot>> {
   const wanted = referencedAssets(live.timeline);
   const assets: Record<string, SnapshotAsset> = {};
+  // v72 pool entries point to a resource. Its JSON, not the filename,
+  // owns the ID. Ignore non-visual indexes (captions are a separate format).
+  const indirect = live.project.schemaVersion === 72;
   for (const [k, v] of Object.entries(live.project)) {
     if (!k.endsWith("Assets") || !Array.isArray(v)) continue;
+    if (indirect && !["videoAssets", "imageAssets", "motionGraphicAssets"].includes(k)) continue;
     for (const entry of v as Json[]) {
-      if (typeof entry?.id !== "string" || !wanted.has(entry.id)) continue;
+      if (!indirect && (typeof entry?.id !== "string" || !wanted.has(entry.id))) continue;
+      if (!entry || typeof entry !== "object") return { ok: false, reason: "ChatCut 素材条目格式不对" };
       const file = await inside(live.dir, entry.resourcePath);
       if (entry.resourcePath && !file) return { ok: false, reason: "ChatCut 素材元数据路径不对（指到工程目录以外）" };
       const meta = file ? await readJson(file) : null;
       if (meta && !meta.ok && meta.transient) return meta;
-      const shaped = shapeAsset(entry.id, meta?.ok ? meta.value : { name: entry.name });
+      const id = indirect ? (meta?.ok ? meta.value.id : undefined) : entry.id;
+      if (indirect && entry.id !== undefined && entry.id !== id) return { ok: false, reason: "ChatCut 素材索引与文件 ID 不一致" };
+      if (typeof id !== "string" || !wanted.has(id)) continue;
+      if (indirect && (!SAFE_ID.test(id) || id in assets)) return { ok: false, reason: "ChatCut 素材 ID 重复或无效" };
+      const shaped = shapeAsset(id, meta?.ok ? meta.value : { name: entry.name });
+      if (indirect && shaped.type + "Assets" !== k && !(k === "motionGraphicAssets" && shaped.type === "motion-graphic")) {
+        return { ok: false, reason: "ChatCut 素材类型与索引不符" };
+      }
       if (!shaped.name && typeof entry.name === "string") shaped.name = entry.name;
       if (shaped.path) shaped.real_path = await fs.realpath(shaped.path).catch(() => null);
       if (shaped.type === "image" || shaped.type === "video") await probePixFmt(shaped);
-      assets[entry.id] = shaped;
+      assets[id] = shaped;
     }
   }
   return { ok: true, value: { schemaVersion: Number(live.project.schemaVersion), project_id: projectId, timeline_id: live.timeline_id, timeline: live.timeline, assets } };

@@ -41,7 +41,7 @@ describe("右栏", () => {
     expect(el.textContent).toContain("写好了，在编辑器里打开");
     expect(el.textContent).toContain("上周聊过的那段");
     expect(el.querySelector("textarea")).toBeNull();
-    expect(el.querySelector(".chat-nokey")?.textContent?.replace(/\s+/g, "")).toBe("聊天用你自己的模型钥匙，在设置→模型里填");
+    expect(el.querySelector(".chat-nokey")?.textContent?.replace(/\s+/g, "")).toBe("桌面助手可以直接用。要在这里聊天，请先到设置→模型配置内置聊天。");
     await act(async () => (el.querySelector(".chat-nokey a") as HTMLAnchorElement).click());
     expect(nav).toHaveBeenCalledWith({ view: "settings", tab: "models" });
   });

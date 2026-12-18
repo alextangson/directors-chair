@@ -18,11 +18,22 @@ beforeEach(() => {
 afterEach(() => { vi.restoreAllMocks(); fs.rmSync(root, { recursive: true, force: true }); });
 
 describe("linkCodexSkills", () => {
-  it("全新 CODEX_HOME：三个都链上，指向本安装", () => {
+  it("全新 CODEX_HOME：全部链上，指向本安装", () => {
     const r = linkCodexSkills(codexHome, skillsRoot, NOW);
     expect(r.linked).toEqual([...CODEX_SKILLS]);
     for (const n of CODEX_SKILLS) expect(fs.readlinkSync(dest(n))).toBe(path.join(skillsRoot, n));
     expect(checkCodexSkills(codexHome, skillsRoot).every((s) => s.ok)).toBe(true);
+  });
+
+  it("can activate creation skills without disturbing an in-flight publisher", () => {
+    const publisher = dest("publish-content");
+    fs.mkdirSync(path.dirname(publisher), { recursive: true });
+    fs.symlinkSync(root, publisher);
+    const selection = CODEX_SKILLS.filter(name => name !== "publish-content");
+    const result = linkCodexSkills(codexHome, skillsRoot, NOW, selection);
+    expect(result).toEqual({ linked: selection, unchanged: [], backedUp: [], errors: [] });
+    expect(fs.readlinkSync(publisher)).toBe(root);
+    expect(checkCodexSkills(codexHome, skillsRoot).filter(s => s.ok).map(s => s.name)).toEqual(selection);
   });
 
   it("原来是真目录：挪进 skills 目录外的唯一备份目录再链，内容不丢，Codex 不会看到第二个同名技能", () => {
@@ -113,7 +124,8 @@ describe("unlinkCodexSkills", () => {
     fs.mkdirSync(dest("publish-content"));
     fs.unlinkSync(dest("cover-generator"));
     fs.symlinkSync(root, dest("cover-generator"));
-    expect(unlinkCodexSkills(codexHome, skillsRoot)).toEqual(["personal-ip-video-loop"]);
+    expect(unlinkCodexSkills(codexHome, skillsRoot)).toEqual(["personal-ip-video-loop", "write-script", "video-session"]);
+    expect(fs.existsSync(dest("write-script"))).toBe(false);
     expect(fs.existsSync(dest("personal-ip-video-loop"))).toBe(false);
     expect(fs.statSync(dest("publish-content")).isDirectory()).toBe(true);
     expect(fs.readlinkSync(dest("cover-generator"))).toBe(root);

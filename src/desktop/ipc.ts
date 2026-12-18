@@ -140,6 +140,7 @@ import {
   openEngineConfigFile,
 } from "./settings.js";
 import { testEngineRoute } from "./settings-probe.js";
+import { getCreatorSettings, setAccountSchedule } from "./settings-creator.js";
 import { listPresetModels, setOfferPreference } from "./settings-offer.js";
 import { attachPresetEndpoint } from "./settings-attach.js";
 import { getEngineHealth, recheckEngineHealth } from "./engine-health.js";
@@ -1312,6 +1313,8 @@ export function buildIpcHandlers(deps?: Partial<Record<IpcChannel, IpcHandler>>)
     "settings:list_models": (payload) => listPresetModels(payload),
     "settings:engine_attach_preset": attachPresetEndpoint,
     "settings:offer_set": setOfferPreference,
+    "settings:creator_get": getCreatorSettings,
+    "settings:schedule_set": setAccountSchedule,
     // 线路健康（P2 spec §4.1）：只读派生视图，不含密钥；更新靠四个时机推，不靠轮询
     "engine:health": getEngineHealth,
     "engine:recheck": recheckEngineHealth,

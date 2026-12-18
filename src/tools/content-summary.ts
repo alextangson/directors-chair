@@ -64,10 +64,18 @@ function blockersOf(c: Content, now: number): string[] {
 /** 按本体走的视频稿、制作段：阶段 / 卡点 / 下一步都取推导结果（explain），不看旧状态表 */
 const ONTOLOGY_NEXT: Record<string, string> = {
   待录制: "创始人把原片放进「我的内容/0 原片放这里」、说是哪条后，用 autocrew_review_inbox inbox_list → inbox_attach 挂上",
-  剪辑中: "剪辑工位把成片 / 字幕 / 封面用 autocrew_content record 报上来；成片通过、选封面只能创始人在「等你拍板」里点",
-  待发布: "先 autocrew_publish check，再带各平台 check_ids 调 ego_lite_prepare；最终点击前停下问创始人",
+  剪辑中: "按 personal-ip-video-loop，转写明确主旨就请创始人定封面标题，剪辑同步继续。用 autocrew_content record 登记，成片和封面可在对话或「等你拍板」分开定",
+  待发布: "按账号排期备发布包，autocrew_publish check 后带 check_ids 调 ego_lite_prepare。须有对应账号、内容和时间的明确授权才提交",
   已发布: "已发布，可看数据回流",
 };
+
+function coverTitleNext(part: ProductionPart | null): string | undefined {
+  const title = part?.fields.cover_title as { state: string; text?: string } | undefined;
+  if (!title) return;
+  if (title.state === "open") return "封面标题待定，继续剪辑、配乐与检查。用 autocrew_review_inbox 查看原问题，不重复请示";
+  if (!title.text?.trim()) return "请本人补充封面原文。剪辑继续，定字后再做封面";
+  return "沿用已定标题。用 autocrew_content record 分别登记封面对、成片及匹配字幕，按缺项推进，批准只归创始人";
+}
 
 async function ontologyView(c: Content, dataDir?: string): Promise<Explanation | null> {
   if (!isVideoPlatform(c.platform) || !(await isOntologyActive(dataDir, c.id))) return null;
@@ -228,7 +236,8 @@ export async function contentSummary(id: string, dataDir?: string, now = Date.no
     ...(publication ? { production_stage: exp!.stage, publication } : {}),
     ...(exp ? { reason: clip(exp.reason, 80) } : {}),
     blockers: blockers.length ? blockers : ["没有进行中的流程"],
-    next: publication ? publicationNext(publication) : (exp?.stage ? ONTOLOGY_NEXT[exp.stage] : undefined) ?? NEXT[c.status] ?? "没有建议的下一步",
+    next: publication ? publicationNext(publication) : (exp?.stage === "剪辑中" ? coverTitleNext(part) : undefined)
+      ?? (exp?.stage ? ONTOLOGY_NEXT[exp.stage] : undefined) ?? NEXT[c.status] ?? "没有建议的下一步",
     updatedAt: c.updatedAt,
     words: Array.from((c.body ?? "").replace(/\s+/g, "")).length,
     ...(await inboxOf(c, getDataDir(dataDir))),

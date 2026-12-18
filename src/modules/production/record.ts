@@ -187,7 +187,7 @@ export async function executeMarkReady(params: Record<string, unknown>): Promise
     const hidden = hiddenUntilScriptApproved(exp.shadow ?? exp, content.status, "已标「可以审了」");
     return { ok: true, content_id: contentId, fact_id: factId, marked: true, ...(r.value ? {} : { note: "这版之前已经标过，这次没有新动作" }),
       ...(hidden ? { inbox_hidden: SCRIPT_NOT_APPROVED } : {}),
-      next_action: hidden ?? "已标「可以审了」：创始人会在「等你拍板」里看到它。不要替创始人通过；用 autocrew_content summary 看结果。" };
+      next_action: hidden ?? "创始人会在「等你拍板」里看到它。现在把这版成片送到对话里请本人审核。用 autocrew_review_inbox 核对当前版本和本人原话。" };
   });
 }
 
@@ -415,7 +415,7 @@ async function pairReceiptNow(content: Content, doc: ProductionDoc, dataDir: str
   const hidden = shared ? hiddenUntilScriptApproved(view, content.status, "这一组封面已记下（3:4 + 4:3）") : null;
   return { ok: true, content_id: content.id, kind: "cover", facts, group_id: shared, stage: view.stage ?? view.column, missing: view.missing,
     ...(hidden ? { inbox_hidden: SCRIPT_NOT_APPROVED } : {}),
-    next_action: hidden ?? (shared ? "这一组封面已记下（3:4 + 4:3）。挑哪组只能创始人在「等你拍板」里点。" : "这一对还没成组（候选等创始人确认，或其中一张没收下）：看「等你拍板」。") };
+    next_action: hidden ?? (shared ? "这一组封面已记下。未选定就立即在对话里展示两张，请本人选组。用 autocrew_review_inbox 核对版本和原话，继续剪片。" : "这一对还没成组（候选等创始人确认，或其中一张没收下）：看「等你拍板」。") };
 }
 
 // ---- 封面一次记一组（review-inbox §6.1）：两张都先核完再落位；同一组、同一版本号 ----
@@ -510,18 +510,21 @@ async function recordStoryboard(a: RecordArgs, content: Content, dataDir: string
 
 export const PENDING_NEXT = "正在核对这段原片是不是这条（约 2 分钟）：对上了会自动挪进项目，之后用 autocrew_content summary（带 since_seq）取 aroll[] 里的新路径导入 ChatCut；对不上会转成候选等创始人在「等你拍板」里点。";
 
+const TITLE_NEXT = "转录后能判断保留主旨就立即在对话里请本人定封面字（ask kind=其他，question 以【封面标题】开头），等回复时继续剪片。已问或已定就沿用。";
+
 function nextAction(core: ReceiptCore, exp: Explanation): string {
   if (core.state === "pending_match") return PENDING_NEXT;
   // 被拒的（核对期间文件变了 / 创始人说不是这条…）：给原因，别再提示导入（Codex 审 segB4 P2）
   if (core.state === "rejected") return `这个文件没收下${core.reason ? `：${core.reason}` : ""}。换一个文件重新 record（新的 request_id）；不要导入这个文件。`;
   if (core.state === "candidate") return `已记成候选（${core.reason ?? "归属要创始人确认"}），等创始人在「等你拍板」里点「对，就是它」。不要替创始人确认，也不要自己挪文件。`;
-  if (core.kind === "aroll") return `原片已在项目里（path）。从这个新路径导入 ChatCut，导入后 record kind=chatcut_project chatcut_project_id=<工程 id> uses_aroll=["${core.fact_id}"]。`;
-  if (core.kind === "storyboard") return `分镜已收下。要创始人拍板就用 ask kind=分镜 fact_id="${core.fact_id}"（选项里放 id=approve 表示通过），它会进「等你拍板」；不要再发 MD 或文件路径当分镜，也别在聊天里问。`;
-  if (core.kind === "cut") return `成片已收。把这版的字幕也报上来（record kind=srt for_cut="${core.fact_id}"）。配乐和混音都好了才算可以审：那时 mark_ready fact_id="${core.fact_id}"（或 record 时带 review=true），创始人在「等你拍板」里审——成片通过只能创始人点。`;
+  if (core.kind === "aroll") return `原片已在项目里（path）。从这个新路径导入 ChatCut，导入后 record kind=chatcut_project chatcut_project_id=<工程 id> uses_aroll=["${core.fact_id}"]。${TITLE_NEXT}`;
+  if (core.kind === "chatcut_project") return TITLE_NEXT;
+  if (core.kind === "storyboard") return `分镜已收下。要创始人拍板就用 ask kind=分镜 fact_id="${core.fact_id}"（选项里放 id=approve 表示通过），在对话展示同一份分镜和选项，用 answer_ask 记录本人原话。`;
+  if (core.kind === "cut") return `成片已收。把这版的字幕也报上来（record kind=srt for_cut="${core.fact_id}"）。配乐和混音都好了才算可以审：那时 mark_ready fact_id="${core.fact_id}"（或 record 时带 review=true），已可审就把这版成片送到对话里请本人审核，用 autocrew_review_inbox 核对决定。`;
   if (core.kind === "clean_master") return "无字幕母版已记下，绑在审过的那版成片上：英文版会用它当画面。成片换版后要从新时间线关掉字幕重新导出、重新报。";
-  if (core.kind === "cover") return "封面已记下。一组要 3:4 + 4:3：下次用 paths 一次记一对，或第二张带 pair_with=<第一张 fact_id>。挑哪组只能创始人在「等你拍板」里点。";
+  if (core.kind === "cover") return "封面已记下。一组要 3:4 + 4:3：下次用 paths 一次记一对，或第二张带 pair_with=<第一张 fact_id>。配齐即在对话里展示两图请本人选组。";
   const missing = exp.missing.length ? `还差：${exp.missing.join("、")}。` : "";
-  return `${missing}看 autocrew_content summary 取最新进度；批准与选封面只能创始人在「等你拍板」里点。`;
+  return `${missing}看 autocrew_content summary 取最新进度。待本人决定的事项同步到对话和「等你拍板」，只记录明确答复。`;
 }
 
 async function receiptFor(content: Content, dataDir: string, core: ReceiptCore): Promise<Receipt> {

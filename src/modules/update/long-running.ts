@@ -64,7 +64,7 @@ export const SHORT_CHANNELS: ReadonlySet<string> = new Set([
   "chat:abort", "chat:turn_status", "chat:model_options",
   "conversations:rename",
   "settings:get", "settings:set", "settings:open_config", "engine:health",
-  "settings:engine_attach_preset", "settings:offer_set",
+  "settings:engine_attach_preset", "settings:offer_set", "settings:creator_get", "settings:schedule_set",
   "hosts:list", "hosts:revoke",
   "settings:publish_get", "settings:publish_set",
   "persona:save", "cover:get", "settings:cover_get", "settings:cover_set",

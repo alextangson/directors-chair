@@ -159,7 +159,7 @@ describe("接上 Codex", () => {
     const add = sb.argv("codex").find((a) => a[1] === "add")!;
     expect(add.slice(0, 3)).toEqual(["mcp", "add", "autocrew"]);
     expect(add[add.indexOf("--env") + 1]).toBe("AUTOCREW_HOST=codex");
-    expect(r.skills?.linked).toEqual(["personal-ip-video-loop", "publish-content", "cover-generator"]);
+    expect(r.skills?.linked).toEqual(["personal-ip-video-loop", "publish-content", "cover-generator", "write-script", "video-session"]);
     expect(fs.readlinkSync(path.join(sb.home, ".codex", "skills", "publish-content"))).toBe(path.join(sb.env.skillsRoot, "publish-content"));
     expect(r.message).toContain("已把 Codex 技能链到本安装");
     // AutoCrew 这一段设成免审批（后台 Codex 任务审批策略 never 也能调 AutoCrew 工具）；别的服务、全局策略不动

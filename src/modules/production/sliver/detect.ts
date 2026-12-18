@@ -8,6 +8,7 @@
  */
 import type { Sliver } from "../../../storage/production-types.js";
 import { classifyCover, COVER_TYPES, type Cover } from "./cover-rules.js";
+import { visual72 } from "./controls-v72.js";
 import type { ArollIdentity, Fps, Json, Snapshot } from "./snapshot-types.js";
 
 export interface DetectInput { snap: Snapshot; fps: Fps | null; aroll: ArollIdentity; /** 成片帧数；null = 不做时长对齐（agent 自查） */ cutFrames: number | null }
@@ -63,8 +64,11 @@ function parse(snap: Snapshot): Parsed | string {
       }
       allIds.add(it.id);
       if (hidden.has(it.trackId)) continue; // E6：隐藏轨不算
+      const visual = snap.schemaVersion === 72 ? visual72(it) : it;
+      if (visual === null) continue;
+      if (typeof visual === "string") return `ChatCut 72（${group}）：${visual}`;
       const asset = typeof it.assetId === "string" ? snap.assets[it.assetId] : undefined;
-      items.push({ group, it, id: it.id, start, end: start + dur, order: orders.get(it.trackId)!, name: asset?.name ?? (typeof it.name === "string" ? it.name : it.id) });
+      items.push({ group, it: visual, id: it.id, start, end: start + dur, order: orders.get(it.trackId)!, name: asset?.name ?? (typeof it.name === "string" ? it.name : it.id) });
     }
   }
   const byTrack = new Map<string, Placed[]>();

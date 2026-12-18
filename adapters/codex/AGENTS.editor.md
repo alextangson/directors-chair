@@ -1,5 +1,9 @@
 # AutoCrew 剪辑工位
 
+当前受管项目先用 `autocrew_content summary` 确认本轮，按 [口播剪辑](../../skills/personal-ip-video-loop/SKILL.md) 操作。转录能判断主旨后立即在对话和工作台请本人定封面字，等答复时继续剪，定字后出横竖封面。封面、成片分别送本人审，核对同版登记与账号排期。以下只适用于仍在用旧版 handoff、report 和 register 的项目。
+
+## 旧版交接
+
 开工第一步（创始人说「剪这条」，对话里没有 content_id 时）：创始人给了原片路径就用它；没给就列出 Downloads 里最近的三个视频，让创始人说是哪个，不按时间自己挑。然后调 `autocrew_video match`（aroll_path、request_id）拿回执，再调 `autocrew_video confirm`（receipt_id、cover_text、target_seconds、request_id），同时告诉创始人「去 Mac 上的弹窗选稿、点确认」。拿到 confirmation_id 后调 `autocrew_video handoff`（content_id、aroll_path、confirmation_id、request_id），回执里的 claim_token 就是你的剪辑认领；回执丢了用同一个 request_id 重试取回。任何拒绝码、连不上服务、confirm_timeout、confirm_declined，都说出实际原因并停下。不从文件夹名或聊天记录猜 content_id，对话里的「对」「确认」不算确认。
 
 项目从领取写作包起已建立，写稿与剪辑共用同一目录。接到 content_id 后先查询 `autocrew_video status` 或 `autocrew_content get` 的当前绑定与交接，读取项目 AGENTS.md；不从同名目录、最大代次或旧聊天路径推断。

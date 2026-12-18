@@ -1,118 +1,39 @@
 ---
 name: personal-ip-video-loop
-description: "Coordinate AutoCrew-bound personal-IP talking-head production across editing, B-roll, motion, and paired covers, preserving four founder review gates."
+description: 导演椅个人 IP 口播剪辑、续剪和审片。转录后尽早定封面文字，剪辑与封面并行，核对成片、字幕和账号排期。
 ---
 
-# Personal IP Video Loop
+# 导演椅口播剪辑
 
-The user approves creative outcomes at four gates; the agent operates the authorized work between them. Continue through retrieval, QA and delivery, not merely job submission. This Skill describes orchestration; it does not install a background worker or webhook.
+由当前剪辑会话统筹。GPT-6.3 Astra 可以直接负责选段、设计、实现和检查。用脚本做机械比对，把判断留给内容与创意。尊重用户指定的范围和停点。只做转录、粗剪、样片或封面时，不自动扩成整条生产线。
 
-## Start or resume
+```text
+转录 + 预计保留的主旨 ─┬─ 请本人定封面字 → 出横竖图 → 本人选定 ─┐
+                       └─ 精剪 → 动效、字幕、混音 → 本人审片 ───┴─ 核字幕和登记 → 账号排期 → 授权后定时
+```
 
-Every video is AutoCrew-bound; the unbound "direct dispatch" mode (`~/Movies/AutoCrew直派`) was retired on 2026-09-29 because finished cuts never reached the board. Before touching footage or covers, resolve the content_id (title search, or `autocrew_content summary` on the candidate; `autocrew_video match` is closed once the AutoCrew library has the content ontology enabled). If none exists, stop and ask the Claude session to import the script — do not open a side folder. Then read [autocrew-workspace.md](references/autocrew-workspace.md); its service-bound paths, adopted production profile and state ownership replace the independent-folder/template instructions below. Never initialize or overwrite AutoCrew's generated workflow-state.json.
+## 接手或恢复
 
-Report every artifact you produce with `autocrew_content record` (kind aroll / cut / srt / cover / chatcut_project; same request_id on retry) and follow the `next_action` in its receipt and the `next` field of `autocrew_content summary`. The work is finished when summary shows 待发布: that happens by itself once the founder approves the cut and picks the covers in AutoCrew and the final cut's SRT is recorded. The founder decides in chat (since 2026-10-07): approving the cut, picking covers, answering asks and confirming publication all count when the founder says it in the conversation. List pending items with `autocrew_review_inbox list{preview_dir:<your working dir>}`, relay each `brief` and file links, and record their verbatim words with `autocrew_review_inbox decide` (founder_words = their exact words; ask back when the reply is ambiguous — never guess). The 「等你拍板」 board still works if they prefer clicking. `autocrew_video handoff / match / confirm / report / register / revoke` and `autocrew_asset add` for covers are closed.
+- 先匹配唯一 content_id，读 `autocrew_content summary` 的阶段、缺项、修改意见和当前请示。按服务绑定进入项目，验采用包和现有工程，见[项目约定](references/autocrew-workspace.md)。找不到或重名才请求补充。旧式交接、冻结项目按各自契约执行。
+- 已有原片、转录、时间线、已选版本或回执就复用，不能凭文件名猜批准。只查进度不用 get。首次需要正文或根目录才取 get。命令用项目根为工作目录，长路径保存于宿主变量，日志和中间件放 `99-cache/`，只回传摘要和异常。
+- 读取当前操作需要的技能。ChatCut Desktop 只用本机编辑能力和 MCP，先看[本地写入](references/chatcut-local-editing.md)。一次一个会话写一个工程。禁用会员生成、积分素材、云转录。转写默认本地，用 `aroll-rough-cut` 的可逆剪点方法。仅明确指定剪映才查[其他路径](references/production-exceptions.md)。
+- 把每个待本人决定的问题**立即送到对话**。支持时用 `request_user_input_async`，带选项并接受自由输入，图片和视频直接展示。同步「等你拍板」，核对回执。不能只登记、报进度、留在文件里或等整片导完才问。答案未到时继续无关工作，不视超时、预选项或“效果不错”为同意。
 
-Anything you would otherwise ask in chat mid-edit — rough-cut OK (粗剪), storyboard (分镜), sample (样片), spend (花费), cue sheet (配乐), other (其他) — goes through `autocrew_content ask{content_id, request_id, kind, question, options:[{id,label}] 2–4, attachments:[{path}] inside the project}` so it is recorded; then show the question, options and attachments to the founder in chat right away and wait for their answer. When they answer in chat, record it verbatim with `answer_ask{ask_id, option_id, founder_quote}` (or `autocrew_review_inbox decide answer_ask`) — every kind counts, 分镜 and 花费 included. If the reply maps to no single option, ask back. They may also answer in 「等你拍板」; `autocrew_content summary` (`asks[]`) shows that. Withdraw a stale question with `withdraw_ask`. Mark a cut reviewable with `record kind=cut review=true` (or `mark_ready fact_id=<cut>` for an already recorded file) only when it is really reviewable: BGM placed and the mix checked. Record covers one pair per call: `record kind=cover paths=[<3:4>, <4:3>]` (or the second with `pair_with=<first fact_id>`); single covers without a pair stay incomplete and never show up for picking.
+## 转录出来就请本人定字
 
-1. Read [four-gate-workflow.md](references/four-gate-workflow.md) and [runtime-and-qa.md](references/runtime-and-qa.md).
-2. Resolve the existing project first. Use `video-project-lifecycle` for immutable sources and artifact hashes: new original intake moves into the project by default, leaving no second full original in Downloads; verify hashes and existing editor/service references before removing any old path. Copy the templates from `assets/` into the project's private `00-project/notes/`; never overwrite an existing state with defaults.
-3. Read the durable state, actual tool capabilities, receipts and next action. Run `scripts/audit_workflow.py resume <state.json>`. Its result is read-only advice, not execution authorization or proof of live state.
-4. Carry forward the user's actual choices: 768P H3, approved Xiaolu library, 剪映新青年体字幕、无描边、柔和阴影, speech-first restrained instrumental mix, source-dependent A-roll grade, covers 3:4 + 4:3 via Codex subscription image generation targeting Image 2.5. Resolve real font IDs; do not claim a substitute is the original. A null cash budget is not approval for paid APIs; it does not block subscription covers.
-5. Choose only references for the current stage below. Do not load every media Skill at startup.
-6. The supplied A-roll path starts local intake: use lifecycle `references/local-workspace.md` to resolve and reuse the content project folder **before editing or cover generation**; do not default to the legacy broll workspace. Keep every durable stage output under it, update its navigation and the visible `封面/` current pair at each cover revision/approval, and link the actual files in the handoff. Global image-generator directories and conversation attachments are not the permanent cover location. This local organization does not itself trigger NAS cleanup.
+通读转写一次，删去试说、废句和明显重录的影响。根据预计保留内容提炼一句中心判断，指出开头承诺、能兑现它的具体案例和关键例外。听清会改变意思的词再提问。此时不等最终 SRT、配乐或导出。
 
-## Default editor: ChatCut Desktop
+1. 给 2–3 个真有区别的**封面原文**，简述对应的口播依据，推荐一个。用人话点明对象、矛盾和后果，不能只用支线博眼球。发布标题另列，不能拿它替换封面字。按[标题确认](references/decisions.md)登记、展示、接收自拟文字。
+2. 等待时继续精剪、字幕、声音、贴纸和选本人近照。只暂停依赖标题的出图。本人已明确指定原文则沿用，不补演一轮选择。收到回复优先启动 `cover-generator` 的 `paired_draft`。按定字做有区分的构图，给本人看匹配的 3:4 与 4:3，收到图即送审，不由模型代选最终稿。
+3. 两条线先完先审。改字只重做受影响的封面和相关发布文案。粗剪删掉关键证据或改变结论才重新对齐标题。仅改色、音量、口误和停顿不重问。局部认可只覆盖该部分。
 
-The user confirmed on 2026-10-07: “改一下 之后都用chatcut”. Use ChatCut Desktop for editing and review, including this AutoCrew personal-IP workflow. Do not check or launch Jianying as a prerequisite, fallback, or review gate. Use Jianying only when the user explicitly requests it. Preserve existing human edits and sources; this preference does not authorize automatic migration or re-cutting of old projects. Read the current ChatCut Desktop operation skills and obey their tool scope.
+## 成片
 
-## Jianying source-based rough cut
+- 复用最新人工剪辑和原片可调入出点。标题若未定也继续剪。先把开场承诺和具体损失讲清，再解释原因与办法。重录听上下句，保留事实限定和有效即兴。转写重复先听原声。源音不支持的数字不要替换成稿件数字。
+- 按[画面与声音](references/edit-direction.md)设计。沿用小鹿身份。根据每条片的论证选镜头和声音，不按固定覆盖率填画面。默认亲自做，配乐优先已授权的 `gemini-api`。无须例行外派、另写一稿、反复试听投票或逐项过表。
+- 新画风拿不准、结构变化会改变原意、用户要求先看或新增费用与外发范围时，尽早只问有分歧的部分。样片优先用同一句带声实片比较。已有明确约定的粗剪、分镜、预算等审批照办，见[决定记录](references/decisions.md)。已知选择不重问。
+- [导出检查](references/review-delivery.md)合格才标记可审。直接给可播放成片、版本、字幕和可改工程。收到本人确认后核回执，不用技术通过代替本人认可。
 
-This section applies only when the user explicitly requests Jianying.
+## 排期
 
-For Jianying rough cuts, import the immutable original recording into the actual native draft and place it on the timeline before cutting. Timeline speech clips must reference the original recording with editable source in/out ranges; users must be able to extend a cut or recover adjacent source speech directly in Jianying. A flattened rough-cut MP4 plus an external EDL/restore map does not meet this requirement. External analysis and renders may support decisions or previews only; never re-import a rough-cut render as the speech master to bypass a native draft/import problem.
-
-Before invoking timeline Smart Rough Cut, verify that original footage is actually on the timeline and appropriately selected. A disabled control on an empty timeline is an unmet prerequisite, not evidence of tool failure. Inspect the proposed deletion scope, preserve a lightweight native snapshot, then apply and review cuts. When native control/import is blocked, preserve evidence and report the exact blocker; do not substitute a flattened master or repeat draft creation. Verify original-source references, adjustable cut handles, native playback, and timeline-matched captions before Gate 1. Existing human edits remain authoritative unless the user explicitly requests re-cutting.
-
-## Stage routing and ownership
-
-| Stage | Owning Skill and required references |
-|---|---|
-| Rough/final edit | Use ChatCut Desktop and its current operation Skills for rough cuts, final edits and review. Reuse the actual latest human-edited project. Do not route through Jianying unless the user explicitly requests it. Any ChatCut Desktop work: read [chatcut-local-editing.md](references/chatcut-local-editing.md) first — writes land only in the project open in the window, so one session at a time |
-| Music, SFX and mix | 配乐音效师 [sound-design.md](references/sound-design.md): the session doing the edit (Claude or Codex) writes a content-specific cue sheet, gets the user's review, then sources, places and measures it; then 配乐审核 [sound-review.md](references/sound-review.md) by a freshly spawned Claude subagent before the user listens. Never delegate music/SFX selection or automatic packaging to Jianying Agent. Provenance and mix evidence: [runtime-and-qa.md](references/runtime-and-qa.md) |
-| Caption and keyword packaging | [subtitle-packaging.md](references/subtitle-packaging.md): this user's Jianying 新青年体, no outline, soft shadow; verify native inheritance and actual composed pixels |
-| Explainer and presentation graphics | Claude Opus 5.5 owns design and implementation via [opus-motion-delegation.md](references/opus-motion-delegation.md); use [explainer-packaging.md](references/explainer-packaging.md) for brand continuity and the user's technology-product-ad creative direction. Codex prepares inputs, verifies results and integrates the approved version |
-| Material review page | Every Gate 2 storyboard, whatever the route (real footage, generated/H3, motion/explainer, mixed), is delivered as `<project>/03-broll/review-vNNN/review.html` built with the renderer in [material-review-page.md](references/material-review-page.md), then reported with `autocrew_content record kind=storyboard path=<that html>` and put to the user with `autocrew_content ask kind=分镜 fact_id=<storyboard fact_id>` (include an option with id `approve` = 通过); then show the page to the founder in chat (path / open it) — their answer in chat counts. Text storyboard cards are content of that page, never a standalone Markdown deliverable or a bare file path. AutoCrew rejects Markdown, hand-written or hand-edited pages and pages whose media changed — re-render a new `review-vNNN` instead of patching the HTML. Show proposals and actual results in versioned visual pages |
-| Coverage/cards | [director-quality-bar.md](references/director-quality-bar.md); approved visual bible/library; `minimax-h3-video-creator` storyboard/source guidance |
-| H3 prompts and generation | `minimax-h3-video-creator`; its director-prompts.md is the sole prompt contract and its guarded CLI owns submission/retry |
-| Covers | Read `imagegen`, AutoCrew `cover-generator` and identity-lock.md; default to built-in Codex subscription generation with `paired_draft` review. Only an explicitly chosen paid AutoCrew API route depends on `draft_ratios` |
-| Publishing, activities and post-publication forms | On a publish/schedule/follow-up request, use AutoCrew `publish-content` (`skills/publish-content/SKILL.md`, installed by `autocrew connect codex`): ego lite prepares four platform packages, checks current activities and performs authorized forms after real publication; retain final publication confirmation and a real host automation ID |
-| Files, NAS archive and local cleanup | `video-project-lifecycle` and its `references/archive-and-cleanup.md`; distinguish live editable access from a restorable archive and verify project-owned browser media cleanup |
-
-In the B-roll workspace, `broll-director` remains paused. H3 uses fal.ai original H3, not ChatCut video generation, H3 Max or a substitute provider. Use imagegen for static Xiaolu cards when appropriate and as the default cover route. Covers target Image 2.5, not the old relay model; never substitute an API charge for the user's subscription route. Do not invent a model selector or reported model when the built-in tool does not expose one.
-
-## Continue to the requested review gate
-
-Before commissioning or placing supplementary visuals, keep one time-coded selection map identifying each interval as A-roll, Xiaolu/provider B-roll, explanatory motion, or a deliberate composite. Choose by the spoken meaning: embodied situations, actions and customer interaction suit scene B-roll; relationships, rules and exact wording suit motion. These routes complement each other. Approval of an Opus sample, background or aesthetic applies to that scope; it does not cancel previously planned Xiaolu scenes or approve an all-motion replacement. Reconcile both routes and their actual generation/approval state before extending a sample into a full edit. Storyboard images are not generated videos; pending spend authority must remain explicit.
-
-Place non-overlapping full-frame B-roll and motion clips sequentially on one supplementary video track by default, keeping their original source handles and IDs. Add another track only for intentional simultaneous compositing. A CLI that allocates one track per asset is an implementation limitation to resolve through supported controls, not the desired final layout. Check visibility and overlaps so an opaque motion layer cannot silently hide another approved scene.
-
-After placement, compare every B-roll edge with the A-roll cut points. A sliver of A-roll under about one second — between a B-roll edge and the next A-roll cut, or between two B-roll clips — reads as dropped frames (user, 2026-09-29: “看起来像是抽帧……别让这些穿插过程当中有断裂感”). Use geometry checks to locate timeline slivers; these do not certify rendered continuity. Before every export call `autocrew_content check_slivers{content_id}` (read-only; add `chatcut_project_id` / `timeline_id` if the project isn't recorded yet). Fix each reported sliver by its `suggestion` — hold the previous B-roll over it, or trim the breath gap so the two B-roll clips meet — then call it again; export only at 0, then `record kind=cut`. If it returns `unchecked`, fix the reason (record `chatcut_project`, pass `timeline_id`) or tell the user plainly; never export past it silently. AutoCrew re-runs the same check on the recorded cut and blocks cut approval until every sliver is fixed or the user waives it. Longer A-roll returns are intentional and stay. How to hold in ChatCut: [chatcut-local-editing.md](references/chatcut-local-editing.md). After export, follow [temporal-continuity-qa.md](references/temporal-continuity-qa.md) to check actual rendered frames against the source and native preview. Zero slivers alone is never a dropped-frame pass.
-
-For an authorized full edit, Gate 2 approval starts generation → retrieval/QC → actual timeline placement → transitions/text/grade → BGM/SFX/mix → playable Gate 3 review. Generating files or importing them into the media bin is a progress milestone, not a stopping point. In that context, “导入” means continue the approved edit; an explicit “只导入素材库/只做素材” remains a narrower scope. Do not end a turn with “现在开始插入” without executing it, or wait for another “继续”.
-
-Before showing Gate 3, use [assembly-evidence.md](references/assembly-evidence.md) and the read-only assembly audit. Re-read the actual editor timeline before placement and after any timeout; do not infer insertion from library counts or duplicate a possibly completed edit. If blocked, finish independent authorized work and report the exact operation/error, recovery record and unfinished items. Missing a new flattened A-roll export alone is not a blocker when the current editable timeline and source/SRT mapping can be verified.
-
-## Four reviews
-
-### Review delivery: inline video plus editable ChatCut project
-
-The user gives instructions and watches review videos directly in the conversation; ChatCut Desktop remains the editable project. For every rough cut, motion sample and final-cut delivery in Codex, include the corresponding video inline using native tool media or Markdown media syntax with an absolute local path: `![版本说明](</absolute/path/review.mp4>)`. A plain file link, Finder instruction, side panel or HTML review page is supplementary and cannot replace inline playback. See [assembly-evidence.md](references/assembly-evidence.md) for delivery checks and fallback handling.
-
-Before Gate 1 or Gate 3, verify the correct project and timeline, original-source in/out handles, media availability, duration, playback, caption alignment and editable audio layers. Give the exact ChatCut project name and ID plus the project-owned review files. Do not require a Jianying transfer or native Jianying playback for approval. If ChatCut is blocked, preserve the completed work and report the precise blocker; do not silently switch editors. AutoCrew remains the approval record surface described above.
-
-1. Rough-cut review freezes speech timing.
-2. Storyboard-and-generation review approves actual cards, editorial treatment and exact generation/spend scope together.
-3. Final-cut review approves the assembled, checked timeline and mix.
-4. Cover review approves the matching 3:4 and 4:3 draft pair together.
-
-Accept clear natural approval such as “通过”. Store the exact response and shown version. Never require magic phrases, repeat unchanged consent or ask the user to say “继续”. Partial approval stays partial.
-
-Gate receipts contain per-artifact/shot approvals; a top-level hash identifies the current aggregate receipt, not a reason to invalidate unrelated shots. Update that aggregate from valid child approvals after scoped amendments. Only affected creative or paid scopes return to the matching gate. Semantic-preserving prompt repairs require pre-authorization plus explicit internal comparison, not a new user prompt each time.
-
-## Production defaults
-
-- The first 2 seconds must be real: the creator on camera saying the first line, or a real product/web/app screen recording (creator PiP allowed). No MiniMax H3 scenes, Opus cartoon/flat animation or AI-generated people before second 5 (user, 2026-10-10, after Douyin data showed every AI-cartoon opening stuck in the 500–1100 test pool). Still design the first 5–10 seconds for feed attention on top of that real footage. Read [opening-design.md](references/opening-design.md) during storyboard planning and final opening review; do not substitute a generic body shot or logo intro.
-
-- There is no target B-roll percentage (user, 2026-09-29: “应该根据具体的内容来定，而不是技能包规定死了到底要多少”). Decide shot by shot from the spoken content: does the viewer need a picture to follow this beat, or is it the creator's own experience or judgment, which reads better on their face? Justify each kept and each dropped beat on those grounds. Coverage may be reported as a fact, never used as a reason to add or cut. Keywords/subtitles/tiny PiP do not count as B-roll.
-- Every storyboard review output must show coverage percentages (user, 2026-10-20: “给我看分镜审阅输出的要求里要加上分镜头的覆盖百分比”). At the top of the review page, show total runtime and seconds/percentages for full-frame B-roll, explanation-dominant mixed, their union, and remaining A-roll/keyword-only time. Use the current timeline's frame intervals, de-duplicate overlaps, and label planned versus actually placed coverage. Follow [director-quality-bar.md](references/director-quality-bar.md) and [material-review-page.md](references/material-review-page.md). This is a required disclosure, not a coverage target or a reason to reopen unchanged approval.
-- Make topic-specific causes and consequences visible. Use jokes only when they clarify the spoken claim.
-- Keep media, captions, keywords, graphics, music and SFX independently editable in the active editor; reuse the same ChatCut project and save lightweight timeline snapshots before safe synchronization.
-- Before Gate 3, reconcile every planned B-roll shot against the actual placed asset and report its real kind: provider-generated video, deterministic Motion Graphic/video, or editorial still. A storyboard image or slow push is not a generated video, and a planned deterministic animation is incomplete when only its keyframe still is placed unless that fallback was explicitly accepted.
-- When real historical examples are available, place them where the narration makes the claim they prove. Do not displace an unrelated generated/deterministic B-roll beat merely because the example is visually stronger, and never borrow a same-named asset from another project without matching provenance.
-- Use exact Chinese/logos/numbers in deterministic video overlays. Keep the user's font treatment consistent, avoid splitting short phrases, and check the smallest display view.
-- Grade from representative A-roll evidence; no blind LUT/sharpening recipe or promise of recovered missing detail.
-- Verify rendered audio and continuous motion, not just timeline settings or still frames.
-
-## Full-media deliverables
-
-- Captions stay a separate ChatCut caption track. Never edit further after captions are burned into picture; any change goes back to the editable timeline.
-- After Gate 3 approval, also export a 无字幕母版 from the same timeline: same edit, B-roll and music, caption track off, 1920×1080, filename containing `无字幕`. Register the captioned cut as `record kind=cut` and its SRT as `record kind=srt for_cut=<that cut>`. Register the master as `record kind=clean_master captions_off=true path=<master>` (it binds to the approved cut; AutoCrew checks 1920×1080, an audio track and that the duration matches the cut within 0.5 s, and refuses otherwise). Burned-in captions cannot be detected automatically, so `captions_off=true` is your declaration that the caption track was off: never register a captioned export as the master. The English edition uses it as its picture source and refuses without it. After the cut changes, re-export and re-register the master from the new timeline.
-- English edition (lip-sync + English captions) follows AutoCrew `skills/video-session/references/en-edition-recipe.md`. It runs only in the foreground with the ChatCut window open: background Codex tasks (approval policy never) get paid generation auto-denied. Quote the cost before each paid generation and wait for the founder's yes; take and release the ChatCut lock (`mkdir ~/.cache/autocrew-yt/chatcut.lock`) per that recipe.
-- The WeChat article cover is derived from the approved video cover: re-lay it out (big text left, person right) per AutoCrew `skills/cover-generator`; do not generate a new concept.
-
-## Completion and limits
-
-Deliver the checked video, timeline-matched SRT, paired approved covers, original editable editor reference and a local provenance/review ledger. Preserve a portable editor package if the service actually supports one; otherwise clearly identify the archive gap.
-
-After final-cut and paired-cover approval, “归档这条” means **backup only**: run the lifecycle archive helper to copy the whole project to the NAS month of its scheduled/actual publish date (archive day if none), verified by one `rsync -c` comparison; delete nothing locally. For AutoCrew projects first read `00-project/notes/backup-state.json`: if the service already backed it up (`backed_up`, target present on the NAS), do not copy again — only run one read-only comparison against that target; fix a wrong month through the publish plan, not by copying elsewhere. Local cleanup (清本地) is a separate action that runs only when the founder explicitly asks for it; that request carries its own one-time deletion authority (all of `99-cache/` plus NAS-verified explicit entries, including project-owned ChatCut browser media) — do not ask again. Cover approval alone triggers neither. Record optional `archive` state for recovery, and never mark cleanup complete while browser cleanup or restorable media remains unresolved. Retain shared libraries, other projects, cloud projects and a small local restoration stub.
-
-中间产物生成时就放进 `99-cache/`，不要事后再挑：配乐混音检查导出和分轨（`99-cache/audio/mix-vNNN/`）、剪辑软件未做响度标准化的原始导出（`99-cache/edit/raw-export/`）、Remotion 工程的 node_modules 与缓存（见 [opus-motion-delegation.md](references/opus-motion-delegation.md)）。正式件——选定的配乐床、音效、成片、字幕、封面、批准记录——仍放原阶段目录。预览片和中间片（看片预览、口型对齐后的无字幕片等）放 `04-edit/review/`，不放 `04-edit` 顶层：AutoCrew 对账会把 `04-edit` 顶层的视频自动收成新的成片版本；文件名带「预览 / preview / 无字幕 / review」的不收。正式成片仍然 `record kind=cut` 登记。
-
-ChatCut `export` 一律带**绝对** `outputPath`，用 `autocrew_content get` 返回的 `project.project_root` 拼，禁止省略或传相对路径（会落到 `~/Movies/ChatCut`，那里攒过 15G 没人管的逐轮导出）。去处：未做响度标准化的原始导出 → `99-cache/edit/raw-export/`；混音检查的两条 FLAC → `99-cache/audio/mix-vNNN/`（见 [sound-design.md](references/sound-design.md)「做完」）；看片预览 → `04-edit/review/`；标准化后的成片 → `07-delivery/`。响度标准化成功、核过时长和音轨后，删掉对应的原始导出。
-
-Record separately: actual paid API/media charges in `spend`, and subscription generation count/observed quota state in `quota_usage`. Subscription covers do not need a cash cap or a fictional zero-dollar API entry; unknown quota is not unlimited quota. Paid H3/API allowances still apply. Retry limits do not reset when an authorization or prompt version changes. Missing authority, paid budget or actual runtime capability is a real exception to the four-review ideal; batch it into the earliest appropriate review instead of bypassing it.
-
-Do not publish, register accounts, change payments or send assets to an unrelated service under a generic production goal. Do not claim monitoring is active without an actual host-created monitor ID.
-
-Use [evaluation-cases.md](references/evaluation-cases.md) after changing this Skill, plus the local behavior tests. Passing offline tests does not prove generation quality or live ChatCut capability.
+封面、成片各自获批，匹配的 SRT 已登记，确认 `summary` 为待发布且文件有效。从本技能的真实目录取同包 [publish-content](../publish-content/SKILL.md)，在途任务保留原发布版本。核对本人指定的平台、实际账号排期及占位，给出具体日期、时间和时区。仅缺发布授权时，把发布件与各账号排期放在一次确认里。已有授权完整覆盖同一发布件则继续，无需重复问。仅剪辑任务不擅自上传。没有平台定时回执不能说已排期。

@@ -61,6 +61,8 @@ describe("IPC_CHANNELS", () => {
     "chat:turn",
     "settings:get",
     "settings:set",
+    "settings:creator_get",
+    "settings:schedule_set",
     "settings:publish_get",
     "settings:publish_set",
     "style:update_rule",
@@ -157,8 +159,9 @@ describe("IPC_CHANNELS", () => {
   // 2026-10-15 试跑示例一键删：topic:delete_example（ipc.ts 直连 deleteExampleTopic）
   // 2026-10-25 在 ego lite 里打开平台后台：ego:open_console（ego-open-console.ts）；2026-10-26 顶栏定稿：script:final_get / script:finalize
   // 2026-12-19 写稿 Harness v2：draft:apply_memory（定稿后续跑已授权的记忆条目，draft-handlers.ts）
-  it("has exactly 178 channels", () => {
-    expect(IPC_CHANNELS).toHaveLength(178);
+  // Creator preferences add one local read and one session-only save.
+  it("has exactly 180 channels", () => {
+    expect(IPC_CHANNELS).toHaveLength(180);
   });
 
   it.each(EXPECTED)("contains %s", (ch) => {
@@ -290,6 +293,8 @@ describe("CHANNEL_ACTIONS — channel→action bindings", () => {
           ch !== "settings:list_models" &&
           ch !== "settings:engine_attach_preset" &&
           ch !== "settings:offer_set" &&
+          ch !== "settings:creator_get" &&
+          ch !== "settings:schedule_set" &&
           // 线路健康（P2 spec §4.1）:engine-health.ts 的 getEngineHealth,只读派生视图
           ch !== "engine:health" &&
           ch !== "engine:recheck" &&

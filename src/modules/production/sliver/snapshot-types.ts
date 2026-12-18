@@ -1,6 +1,6 @@
 /**
  * ChatCut 时间线快照的形状（spec 2026-09-30 §3 / §12-2）：成片登记时把时间线和它引用的素材元数据冻结成 JSON，
- * 检查只针对快照。ChatCut 工程格式是内部格式（核过的 schemaVersion：4、9、11、14、23、25、29、33–40），不是公开接口：这里只声明检查要读的字段，
+ * 检查只针对快照。ChatCut 工程格式是内部格式（核过的 schemaVersion：4、9、11、14、23、25、29、33–40、72），这里只声明检查要读的字段，
  * 其余原样保留，由 cover-rules 按白名单判断「认不认识」。
  */
 
@@ -11,9 +11,11 @@
  * v34 改文件大小字段并增加 fileAssets；v35–38 把调色、美颜、防抖从特效移到条目；v39 清理媒体缓存 / 颜色布局；v40 移除退役特效。
  * 新控制字段仍由 cover-rules 保守判 unknown，不能因版本支持而默认盖住画面。新版本先核再加。
  */
-export const SUPPORTED_SCHEMAS: ReadonlySet<number> = new Set([4, 9, 11, 14, 23, 25, 29, 33, 34, 35, 36, 37, 38, 39, 40]);
+// v72 retains resourcePath and frame positions. Verified 2026-12-18 on two
+// timelines against Desktop MCP. Nested visual controls are handled separately.
+export const SUPPORTED_SCHEMAS: ReadonlySet<number> = new Set([4, 9, 11, 14, 23, 25, 29, 33, 34, 35, 36, 37, 38, 39, 40, 72]);
 /** 判定规则一变就升版本：旧结果的指纹随之失效（v2：认 v11 起的特效写法——v1 会把挂在条目上的遮罩漏掉） */
-export const CHECKER_VERSION = "sliver-v4";
+export const CHECKER_VERSION = "sliver-v5";
 
 export type Json = Record<string, unknown>;
 

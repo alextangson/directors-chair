@@ -64,6 +64,8 @@ export const REQUIRED_FIELDS: Record<IpcChannel, readonly string[]> = {
   "settings:engine_attach_preset": ["as", "api_key", "strong", "fast"],
   // enabled? / dismiss? 至少一个，由 handler 判
   "settings:offer_set": [],
+  "settings:creator_get": [],
+  "settings:schedule_set": ["revision", "rules"],
   // 只读，无参：视图由服务端从配置 + 健康态派生（不含任何密钥）
   "engine:health": [],
   // force 可选：true = 现在就探（用户点「重新检查」），缺省只探过时的失败

@@ -11,7 +11,18 @@
     "sha256": null,
     "approval_receipt": null
   },
-  "approved_covers": [],
+  "approved_covers": [
+    {
+      "ratio": "3:4",
+      "path": null,
+      "sha256": null
+    },
+    {
+      "ratio": "4:3",
+      "path": null,
+      "sha256": null
+    }
+  ],
   "platforms": [
     {
       "platform": "xiaohongshu",
@@ -25,7 +36,8 @@
         {
           "usage": "竖版封面（上传槽 3:4）",
           "ratio": "3:4",
-          "path": null
+          "path": null,
+          "sha256": null
         }
       ],
       "scheduled_at": null,

@@ -1,7 +1,7 @@
 /**
  * 设置中心（P2 spec §5.3 重排）：
  *
- *   「运营平台」= 勾哪些平台、开哪几条生产线（默认标签）；
+ *   「运营平台」= 勾哪些平台、开哪几条生产线；
  *   「模型」= 只放模型那把钥匙（端点表 / 主端点 / 备用 / 岗位）；
  *   「本机」= 更新、存储、A-roll 来源、剪映、语音转写、工作区、知识库、更多页面入口；
  *   「接入更多」= 全部可选接入，各自写明解锁什么、不配会怎样、现在什么状态；
@@ -10,7 +10,9 @@
  * 不新增路由（spec §10 第 13 条）：标签是 `Route.tab`，「去设置」的深链能直接落到
  * 对应的页，浏览器前进后退不会掉进一个没有导航的孤岛。
  */
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { requestDockCollapsed } from "../chat/dock-prefs";
+import { HostsCard } from "./onboarding/HostsCard";
 import { invoke } from "../transport";
 import { toast, openDialog } from "../ui";
 import { Section } from "./settings-kit";
@@ -24,6 +26,7 @@ import { SettingsPublishGate } from "./SettingsPublishGate";
 import { SettingsVoice } from "./SettingsVoice";
 import { SettingsData } from "./SettingsData";
 import { SettingsUpdate } from "./SettingsUpdate";
+import { CreatorSettings } from "./CreatorSettings";
 import { SettingsPlatforms } from "./SettingsPlatforms";
 import type { Route } from "../routes";
 
@@ -55,9 +58,19 @@ function MorePages(props: { nav: (route: Route) => void }) {
   </Section>;
 }
 
+/** Load optional services on first expansion. Keep unsaved fields intact when collapsed. */
+function OptionalSettings({ label, children }: { label: string; children: ReactNode }) {
+  const [loaded, setLoaded] = useState(false);
+  return <details className="cs-fold cs-area" onToggle={event => { if (event.currentTarget.open) setLoaded(true); }}>
+    <summary>{label}</summary>
+    {loaded && children}
+  </details>;
+}
+
 export function Settings(props: { tab?: SettingsTab; onTab?: (tab: SettingsTab) => void; nav?: (route: Route) => void }) {
-  const [local, setLocal] = useState<SettingsTab>(props.tab ?? "platforms");
-  const tab = props.tab ?? local;
+  useEffect(() => requestDockCollapsed(), []);
+  const [local, setLocal] = useState<SettingsTab>();
+  const tab = props.tab ?? (props.nav && props.onTab ? undefined : local);
   const setTab = (next: SettingsTab) => {
     setLocal(next);
     props.onTab?.(next);
@@ -74,13 +87,18 @@ export function Settings(props: { tab?: SettingsTab; onTab?: (tab: SettingsTab) 
     }
   };
   useEffect(() => {
-    void load();
-  }, []);
+    if (tab === "local") void load();
+  }, [tab]);
+
+  if (!tab) return <div className="settings">
+    <h2 className="serif">设置</h2>
+    <CreatorSettings open={setTab} nav={props.nav} />
+  </div>;
 
   return (
     <div className="settings">
-      <h2 className="serif">设置</h2>
-      <nav className="set-tabs">
+      <button className="btn-ghost cs-back" onClick={() => { setLocal(undefined); props.nav?.({ view: "settings" }); }}>← 常用设置</button>
+      <nav className="set-tabs" aria-label="设置详情">
         {TABS.map((t) => (
           <button key={t.id} className={tab === t.id ? "nav-on" : ""} onClick={() => setTab(t.id)}>
             {t.label}
@@ -90,7 +108,12 @@ export function Settings(props: { tab?: SettingsTab; onTab?: (tab: SettingsTab) 
 
       {tab === "platforms" && <SettingsPlatforms />}
       {tab === "data" && <SettingsData />}
-      {tab === "integrations" && <><Integrations /><SettingsPublishGate /><SettingsVoice /></>}
+      {tab === "integrations" && <>
+        <HostsCard />
+        <OptionalSettings label="发布规则和封面比例"><SettingsPublishGate /></OptionalSettings>
+        <OptionalSettings label="配音"><SettingsVoice /></OptionalSettings>
+        <OptionalSettings label="订阅、公众号、后台生图和收件箱"><Integrations /></OptionalSettings>
+      </>}
       {tab === "models" && <EngineSection />}
       {tab === "local" && (
         <>
