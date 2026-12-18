@@ -5,7 +5,8 @@
  * request_id 幂等（绑请求内容）、提交前现算选中文件的 sha、封面字服务端算一次原样提交。
  * 每个决定都带原话（founder_words，必填）、发起方，来源记 `chat`。
  */
-import { getDataDir } from "../../../storage/local-store.js";
+import { getContent, getDataDir } from "../../../storage/local-store.js";
+import { workbenchUrl } from "../../draft/draft-types.js";
 import { withProvenance } from "../decision-provenance.js";
 import { founderDecision } from "../decisions.js";
 import { decideItem, fingerprint, type DecideDeps } from "../inbox-decide.js";
@@ -166,6 +167,18 @@ async function publishFresh(item: InboxItem, input: ChatDecideInput, dataDir: st
   return fail(v.code, `${v.error}：这次什么都没记`, await extra());
 }
 
+/**
+ * Codex #1：普通薄路径稿（autocrew_draft 写的、非派生）只能在工作台点「定了」——那里才出 draftFinal 和出处映射，
+ * 对话里批会让 approved 缺这两样、剪辑交接卡死。派生稿（公众号整包 / 英文版）照旧在对话里批。
+ */
+async function thinPathRefusal(item: InboxItem, decision: string, dataDir: string): Promise<Result | null> {
+  if (item.type !== "draft" || decision !== "approve_script" || !item.content_id) return null;
+  const c = await getContent(item.content_id, dataDir);
+  if (!c?.draftPath || c.derivedFrom) return null;
+  const url = workbenchUrl(c.id);
+  return fail("workbench_finalize_required", `这篇是用 autocrew_draft 写的：认稿要创始人在工作台看出处清单后点「定了」，对话里批不了。把链接给他：${url}`, { workbench_url: url });
+}
+
 async function commit(input: ChatDecideInput, requester: string, dataDir: string, bind: Bind): Promise<Result> {
   if (RULE_DECISIONS.has(input.decision)) {
     const done = await recoverRuleDecision(str(input.request_id), dataDir);
@@ -179,6 +192,8 @@ async function commit(input: ChatDecideInput, requester: string, dataDir: string
   const found = await locate(input, dataDir);
   if (!found.ok) return (found.result.code === "already_handled" && PLAYBOOK_DECISIONS.has(input.decision) ? await staleProposal(input.item_id, dataDir) : null) ?? found.result;
   const { item, selection } = found;
+  const thin = await thinPathRefusal(item, input.decision, dataDir);
+  if (thin) return thin;
   if (item.type === "playbook_change") {
     const batch = batchRequired(item, (await readInbox(dataDir, { withDrafts: true })).items, input.decision);
     if (batch) return batch;

@@ -95,7 +95,7 @@ export function renderArticleSource(s: ArticleSource): string {
   return [
     SOURCE_BLOCK_HEAD,
     `底稿来源：${s.note}`,
-    "规则：观点、案例、数字只用底稿和下面台账里有的；要补新材料走 autocrew_scout，新引文必须先 verify_quote 通过才能写进正文。",
+    "规则：观点、案例、数字只用底稿和下面台账里有的；要补新材料，新引文必须先用 autocrew_draft verify_quote 核过才能写进正文。",
     "--- 底稿全文 ---",
     s.text,
     "--- 源视频调研台账 ---",

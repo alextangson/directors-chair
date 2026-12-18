@@ -66,7 +66,7 @@ export const contentSaveSchema = Type.Object({
   }),
   id: Type.Optional(Type.String({ description: "Content id (for get/update/transition/siblings/allowed_transitions)" })),
   content_id: Type.Optional(Type.String({ description: "Alias of `id` — other AutoCrew tools call it content_id" })),
-  source: Type.Optional(Type.Literal("manual_import", { description: "save/create_variant：仅用户已有成稿导入时填 manual_import，AI 新稿必须走 writer submit；update 不能填入尚未交稿的写作占位。" })),
+  source: Type.Optional(Type.Literal("manual_import", { description: "save/create_variant：仅用户已有成稿导入时填 manual_import，AI 新稿必须走 autocrew_draft save；update 不能填入尚未交稿的写作占位。" })),
   import_reason: Type.Optional(Type.String({ description: "save/create_variant：用户提供已有稿件并要求导入的说明；不能用于绕过 AI 交稿门。" })),
   title: Type.Optional(Type.String({ description: "Content title" })),
   body: Type.Optional(Type.String({ description: "Content body (markdown)" })),
@@ -234,6 +234,8 @@ export async function executeContentSave(
   deps?: {
     /** 收件箱里创始人的认稿 / 退回修改：流转过令牌门但不占认领（只由 inbox-decide 传） */
     founderDecision?: boolean;
+    /** B01/B02：仅受信任的整包审批内部入口传入，绝不从 params 透传 */
+    trustedApproval?: "workbench_finalize" | "package_approval";
     recordDiffImpl?: typeof recordDiff;
     shouldDistillImpl?: typeof shouldDistillStyle;
     distillImpl?: typeof distillStyleRules;
@@ -317,8 +319,8 @@ export async function executeContentSave(
       || Boolean(oldContent.pack && !oldContent.pack.submittedAt && !oldContent.writtenBy);
     if (modelCall && fillingBody && unsubmittedPlaceholder) return {
       ok: false, code: "writer_submission_required",
-      error: "这篇仍是空白稿或尚未交稿的写作占位，不能通过 content update 填正文绕过交稿。请走 writer pack/submit；已有成稿需要导入时请另用 save 并注明 manual_import。",
-      next_action: { tool: "autocrew_writer", params: { action: "pack", content_id: id, topic_id: oldContent.topicId, platform: oldContent.platform } },
+      error: "这篇仍是空白稿或尚未交稿的写作占位，不能通过 content update 填正文绕过交稿。请走 autocrew_draft（start{content_id} 接手 → save）；已有成稿需要导入时请另用 save 并注明 manual_import。",
+      next_action: { tool: "autocrew_draft", params: { action: "start", content_id: id } },
     };
     // 英文版的正文 = 双语脚本的英文（唯一来源）：只能经 en_edition set_script 改
     if (oldContent.derivedFrom?.kind === "en_edition" && typeof params.body === "string" && params.body !== oldContent.body) {
@@ -454,7 +456,7 @@ export async function executeContentSave(
     if (!id) return { ok: false, error: "id is required for transition" };
     if (!targetStatus) return { ok: false, error: "target_status is required for transition" };
     // 状态机和阶段门先于认领门：被拒的流转不新占、不续约认领
-    const pre = await transitionPreflight(id, normalizeLegacyStatus(targetStatus), { force: params.force as boolean, decidedBy: decidedBy(params) }, dataDir);
+    const pre = await transitionPreflight(id, normalizeLegacyStatus(targetStatus), { force: params.force as boolean, decidedBy: decidedBy(params), ...(deps?.trustedApproval ? { trustedApproval: deps.trustedApproval } : {}) }, dataDir);
     if (!pre.ok) return rejectedTransition(pre);
     const gate = await gateContentWrite(params, id, dataDir, deps?.founderDecision === true);
     if ("denied" in gate) return gate.denied;
@@ -470,6 +472,7 @@ export async function executeContentSave(
         diffNote: params.diff_note as string,
         host,
         decidedBy: decidedBy(params),
+        ...(deps?.trustedApproval ? { trustedApproval: deps.trustedApproval } : {}),
         ...(from ? { expectedStatus: from } : {}),
         ...(typeof params.expected_body_hash === "string" && params.expected_body_hash ? { expectedBodyHash: params.expected_body_hash } : {}),
       },
@@ -498,8 +501,8 @@ export async function executeContentSave(
     const hasBody = typeof params.body === "string" && Boolean(params.body.trim());
     if (modelCall && hasBody && !manualImport) return {
       ok: false, code: "writer_submission_required",
-      error: "平台变体的新正文也必须走 writer pack/submit；只有用户提供的已有成稿，才能以 source=manual_import 并说明 import_reason 导入。",
-      next_action: { tool: "autocrew_workflow", params: { action: "prepare", topic_id: topicId, platform } },
+      error: "平台变体的新正文也必须走 autocrew_draft（start → save）；只有用户提供的已有成稿，才能以 source=manual_import 并说明 import_reason 导入。",
+      next_action: { tool: "autocrew_draft", params: { action: "start", topic_id: topicId, platform } },
     };
     // AI 想为同一条视频再建平台稿（边界 10）：拒，指去发布计划加平台；工作台手动建不拦
     const sameVideo = modelCall ? await sameVideoRefusal(topicId, platform, params.distinct_video, dataDir) : null;
@@ -546,8 +549,8 @@ export async function executeContentSave(
   // MCP must not silently use generic storage as an alternative AI writing pipeline.
   if (modelCall && !manualImport) return {
     ok: false, code: "writer_submission_required",
-    error: "新生成稿必须走 workflow prepare → writer pack/submit。只有用户提供的已有成稿，才能以 source=manual_import 并说明 import_reason 导入。",
-    next_action: { tool: "autocrew_workflow", params: { action: "prepare", topic_id: params.topicId, platform: params.platform } },
+    error: "新生成稿必须走 autocrew_draft（start → save）。只有用户提供的已有成稿，才能以 source=manual_import 并说明 import_reason 导入。",
+    next_action: { tool: "autocrew_draft", params: { action: "start", topic_id: params.topicId, platform: params.platform } },
   };
   // save
   const title = params.title as string;

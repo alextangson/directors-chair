@@ -2,8 +2,7 @@
 import { LOCAL_HOST } from "../storage/local-store.js";
 import { maybeJson, UNPARSABLE } from "../modules/publish/review-gate/plan.js";
 import { parseFeedback, type DraftFeedbackInput } from "../modules/draft/draft-feedback.js";
-import { parseCandidates, parseCites, parsePins, parseRivalPick, parseTestRead, type Cite, type RivalPickInput, type TestReadInput } from "../modules/draft/draft-args-extra.js";
-import type { ExemplarPin } from "../modules/exemplar/types.js";
+import { parseStringList, parseTestRead, type TestReadInput } from "../modules/draft/draft-args-extra.js";
 
 export interface DraftArgs {
   action: string;
@@ -25,8 +24,18 @@ export interface DraftArgs {
   chain: unknown;
   founderWords?: string;
   chosenOption?: string;
-  /** angle：体裁（5 本手册的 id 之一） */
+  /** angle：自由体裁标签（不再锁 5 本手册） */
   genre?: string;
+  pillar?: string;
+  goal?: string;
+  /** angle：读到的立意版本号（可选乐观并发） */
+  expectedAngleVersion?: number;
+  benchmarkIds?: string[] | string;
+  memoryRefs?: string[] | string;
+  /** save：活写手认领的令牌 */
+  claimToken?: string;
+  /** prepare_final：记忆提案原样（memory-proposal 解析） */
+  memoryDiff?: unknown;
   title?: string;
   body?: string;
   note?: string;
@@ -37,20 +46,8 @@ export interface DraftArgs {
   reviewNotes?: string | Record<string, unknown> | unknown[] | typeof INVALID;
   /** save：创始人这次的改稿意见；string = 解析不了的原因 */
   feedback?: DraftFeedbackInput | string;
-  /** angle：立意卡上实际引用的范文；string = 解析不了的原因 */
-  exemplars?: ExemplarPin[] | string;
-  /** opening：这一轮的候选开头 */
-  candidates?: string[] | string;
-  /** save：观众试读结果 */
-  testRead?: TestReadInput | string;
-  /** propose_promotion：升级到哪（playbook / exemplar / method）、引的两篇稿的意见、改后的文字 */
-  target?: string;
-  cites?: Cite[] | string;
-  text?: string;
-  exemplarId?: string;
-  /** rival：取哪次比稿的状态；save.rival_pick：创始人盲选的结果（string = 解析不了的原因） */
-  rivalId?: string;
-  rivalPick?: RivalPickInput | string;
+  /** save：自检结果（单个或多路）；string = 解析不了的原因 */
+  testRead?: TestReadInput[] | string;
 }
 
 const str = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
@@ -122,7 +119,14 @@ export function draftArgs(p: Record<string, unknown>): DraftArgs {
     chain: p.chain,
     founderWords: str(p.founder_words),
     chosenOption: str(p.chosen_option),
-    genre: str(p.genre)?.toLowerCase(),
+    genre: str(p.genre),
+    pillar: str(p.pillar),
+    goal: str(p.goal),
+    expectedAngleVersion: intOf(p.expected_angle_version),
+    benchmarkIds: parseStringList(p.benchmark_ids, "benchmark_ids"),
+    memoryRefs: parseStringList(p.memory_refs, "memory_refs"),
+    claimToken: str(p.claim_token),
+    memoryDiff: p.memory_diff,
     title: str(p.title),
     body: typeof p.body === "string" ? p.body : undefined,
     note: str(p.note),
@@ -130,15 +134,7 @@ export function draftArgs(p: Record<string, unknown>): DraftArgs {
     baseVersion: intOf(p.base_version),
     reviewNotes: notesOf(p.review_notes),
     feedback: parseFeedback(p.feedback),
-    exemplars: parsePins(p.exemplars),
-    candidates: parseCandidates(p.candidates),
     testRead: parseTestRead(p.test_read),
-    target: str(p.target)?.toLowerCase(),
-    cites: parseCites(p.cites),
-    text: typeof p.text === "string" && p.text.trim() ? p.text : undefined,
-    exemplarId: str(p.exemplar_id),
-    rivalId: str(p.rival_id),
-    rivalPick: parseRivalPick(p.rival_pick),
   };
 }
 

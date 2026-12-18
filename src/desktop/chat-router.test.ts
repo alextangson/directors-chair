@@ -147,7 +147,7 @@ describe("buildChatTools", () => {
       const startGenerate = vi.fn();
       const tools = buildChatTools([], testDir, { content: listWith(), startGenerate });
       const out = JSON.parse((await tools.find((t) => t.name === "generate_script")!.execute(args)) as string);
-      expect(out).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "topic-meeting" } });
+      expect(out).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "write-script", tool: "autocrew_draft" } });
       expect(startGenerate).not.toHaveBeenCalled();
     }
   });

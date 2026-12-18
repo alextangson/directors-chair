@@ -77,3 +77,49 @@ describe("试读收起后的一行摘要", () => {
     expect(testReadCounts("")).toBe("");
   });
 });
+
+describe("多路自检汇总（Codex #12）", () => {
+  it("每路照实摆状态、自报模型和是否当前版；失败 / 不支持不算读完", async () => {
+    const { testReadRows } = await import("./draft-final-lib");
+    const rows = testReadRows({ done: ["logic"], versions: [1, 2], roles: {
+      logic: { status: "ok", version: 2, current: true, done: true, at: "t", model: "gpt-x", notes: "n" },
+      audience: { status: "failed", version: 2, current: true, done: false, at: "t", notes: "超时" },
+      voice: { status: "ok", version: 1, current: false, done: false, at: "t", notes: "n" },
+      viewer: { status: "unsupported", version: 2, current: true, done: false, at: "t", notes: "" },
+    } });
+    expect(rows.map((r) => r.label)).toEqual(["逻辑读者", "老板观众读者", "口吻对照读者", "观众试读"]);
+    expect(rows.filter((r) => r.done).map((r) => r.role)).toEqual(["logic"]);
+    expect(rows[0].model).toBe("gpt-x");
+    expect(rows[1].status).toContain("不算已审");
+    expect(rows[2].version).toContain("之后又改过");
+    expect(rows[3].status).toContain("不算已审");
+    expect(testReadRows(undefined)).toEqual([]);
+  });
+});
+
+describe("记忆勾选的纯逻辑", () => {
+  const item = (id: string, opt: boolean) => ({ id, target: "judgment" as const, op: opt ? "replace" as const : "add" as const, source_quote: "原话", requires_explicit_opt_in: opt, ...(opt ? { replaces_id: "j-1" } : {}) });
+  const proposal = { proposal_hash: "p1", current: true, items: [item("a", false), item("b", true)] };
+  it("requires_explicit_opt_in 默认不勾，其余默认勾", async () => {
+    const { defaultMemorySelection } = await import("./draft-memory-lib");
+    expect([...defaultMemorySelection(proposal)]).toEqual(["a"]);
+  });
+  it("提案过期 / 空 / 没有：不带哈希、应用 0 条；有效时只交提案内的 id", async () => {
+    const { memoryPayload, memoryKey } = await import("./draft-memory-lib");
+    expect(memoryPayload({ ...proposal, current: false }, new Set(["a"]))).toEqual({ apply_memory_ids: [] });
+    expect(memoryPayload({ ...proposal, items: [] }, new Set(["a"]))).toEqual({ apply_memory_ids: [] });
+    expect(memoryPayload(null, new Set(["a"]))).toEqual({ apply_memory_ids: [] });
+    expect(memoryPayload(proposal, new Set(["a", "zz"]))).toEqual({ expected_proposal_hash: "p1", apply_memory_ids: ["a"] });
+    expect(memoryKey("c1", proposal)).not.toBe(memoryKey("c2", proposal));
+    expect(memoryKey("c1", proposal)).not.toBe(memoryKey("c1", { ...proposal, proposal_hash: "p2" }));
+    expect(memoryKey("c1", { ...proposal, current: false })).toBeNull();
+  });
+  it("回执里没写成的条目 / memory_result 的失败都认得出", async () => {
+    const { receiptProblems, memoryResultProblem } = await import("./draft-memory-lib");
+    const r = { proposal_hash: "p1", authorized_ids: ["a", "b", "c"], items: { a: { status: "applied" as const, at: "t" }, b: { status: "failed" as const, at: "t", error: "磁盘满" }, c: { status: "conflict" as const, at: "t" } } };
+    expect(receiptProblems(r).map((x) => x.id)).toEqual(["b", "c"]);
+    expect(memoryResultProblem({ failed: ["b"], conflicts: [] })).toContain("1 条");
+    expect(memoryResultProblem({ error: { message: "锁超时" } })).toBe("锁超时");
+    expect(memoryResultProblem({ skipped: true, applied: [] })).toBeNull();
+  });
+});

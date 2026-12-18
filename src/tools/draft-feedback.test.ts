@@ -7,7 +7,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pickOpening } from "./draft-test-helpers.js";
 import { executeDraft } from "./draft.js";
 import { setQuoteFetch } from "../modules/draft/verify-quote.js";
 import { getContent, updateContent } from "../storage/local-store.js";
@@ -21,7 +20,7 @@ import { chatDecide } from "../modules/production/chat-approval/decide.js";
 let dir: string;
 const BODY = "你是不是也觉得用了 AI 以后反而更忙了？我先说结论：省下来的时间，被你自己又填满了。可周报写得快了，会却变多了。所以真正要管的不是工具，是你的日程。今天就试一件事：把省下来的时间写进日历，标成不许约会。";
 const BODY2 = BODY.replace("我先说结论：", "") + "就这一件事。";
-const ANGLE = { exemplars: [] as unknown[],
+const ANGLE = {
   main_line: "AI 省下的时间会被你自己填满", for_whom: "职场人", opening: "你是不是也觉得更忙了？", why_viral: "没有数字",
   chain: ["更忙", "时间没消失", "被填满", "先占住"], founder_words: "就第二个", genre: "ganhuo",
 };
@@ -32,7 +31,6 @@ async function firstVersion(inspiration = "用了 AI 反而更忙"): Promise<{ i
   const id = s.content_id as string;
   const v = (s.progress as { version: number }).version;
   expect((await run("angle", { content_id: id, base_version: v, ...ANGLE })).ok).toBe(true);
-  await pickOpening(run, id, v);
   const saved = await run("save", { content_id: id, base_version: v, body: BODY });
   expect(saved.ok).toBe(true);
   return { id, version: saved.version as number };
@@ -74,20 +72,12 @@ describe("save feedback：只记原话，不即时造规则", () => {
     expect(await run("save", { content_id: id, base_version: version + 1, body: BODY, feedback: "{坏" })).toMatchObject({ ok: false, code: "bad_param" });
   });
 
-  it("第一版不收 feedback；开头阶段的意见经 opening 记成 stage=opening", async () => {
+  it("第一版不收 feedback（选卡时的意见写进 angle 的 founder_words）", async () => {
     const s = await run("start", { inspiration: "用了 AI 反而更忙" });
     const id = s.content_id as string;
     const v = (s.progress as { version: number }).version;
     await run("angle", { content_id: id, base_version: v, ...ANGLE });
-    await run("opening", { content_id: id, base_version: v, candidates: ["甲甲甲", "乙乙乙", "丙丙丙"] });
-    await run("opening", { content_id: id, base_version: v, candidates: ["丁丁丁", "戊戊戊", "己己己"], founder_words: "三个都太像广告" });
     expect(await run("save", { content_id: id, base_version: v, body: BODY, feedback: { founder_words: "x" } })).toMatchObject({ ok: false, code: "bad_param" });
-    const fb = (await getContent(id, dir))!.draftPath!.feedback!;
-    expect(fb).toEqual([expect.objectContaining({ stage: "opening", founder_words: "三个都太像广告" })]);
-    await run("opening", { content_id: id, base_version: v, opening: "丁丁丁", founder_words: "选 1" });
-    const after = (await getContent(id, dir))!.draftPath!;
-    expect(after.feedback).toHaveLength(1);
-    expect(after.angle!.opening_pick).toMatchObject({ chosen: "丁丁丁", founder_words: "选 1" });
   });
 });
 
@@ -98,74 +88,14 @@ describe("示例稿与看板交接（main 合进来的行为）", () => {
     const r = await run("save", { content_id: id, base_version: version, body: BODY2, feedback: { founder_words: "开头别先说结论", lessons: [{ rule: "开头不先抛结论", scope: "platform:douyin", relation: "new" }] } });
     expect(r).toMatchObject({ ok: true, lessons_skipped: expect.stringContaining("示例稿") });
     expect((await getContent(id, dir))!.draftPath!.feedback!.filter((f) => f.stage === "body")).toEqual([expect.objectContaining({ founder_words: "开头别先说结论" })]);
-    expect((await run("feedback_history", {})).entries).toEqual([]);
   });
 
   it("看板交出去的稿：没再调 start、直接存了一版也算接手，记下是谁（spec 2026-10-15 §B5）", async () => {
     const s = await run("start", { inspiration: "x" });
     const id = s.content_id as string, v = (s.progress as { version: number }).version;
     await run("angle", { content_id: id, base_version: v, ...ANGLE });
-    await pickOpening(run, id, v);
     await updateContent(id, { writingHandoff: { host: "codex", at: new Date().toISOString() } }, dir);
     expect(await run("save", { content_id: id, base_version: v, body: BODY })).toMatchObject({ ok: true });
     expect((await getContent(id, dir))!.writingHandoff).toMatchObject({ host: "codex", pickedUpBy: "claude-code", pickedUpAt: expect.any(String) });
   });
-});
-
-describe("跨稿读意见与升级提案", () => {
-  async function twoDrafts() {
-    const a = await firstVersion("第一篇");
-    await run("save", { content_id: a.id, base_version: a.version, body: BODY2, feedback: { founder_words: "故事要有反转" } });
-    const b = await firstVersion("第二篇");
-    await run("save", { content_id: b.id, base_version: b.version, body: BODY2, feedback: { founder_words: "这里没有反转，看不下去" } });
-    const h = await run("feedback_history", {});
-    const entries = h.entries as Array<{ content_id: string; index: number; founder_words: string; stage: string }>;
-    const cite = (id: string) => entries.find((e) => e.content_id === id && e.stage === "body")!;
-    return { a: a.id, b: b.id, ca: cite(a.id), cb: cite(b.id) };
-  }
-
-  it("feedback_history 列出各稿原话、编号、体裁", async () => {
-    const { a, ca } = await twoDrafts();
-    expect(ca).toMatchObject({ content_id: a, founder_words: "故事要有反转", genre: "ganhuo" });
-    expect(ca.index).toBeGreaterThan(0);
-  });
-
-  it("出处只有一篇稿 / 编号不存在 → 拒；不再接受档案规则目标", async () => {
-    const { a, ca } = await twoDrafts();
-    const base = { content_id: a, target: "method", text: "中段每一关都要有真碰到的坑", note: "两篇都说要反转" };
-    expect(await run("propose_promotion", { ...base, cites: [{ content_id: a, index: ca.index }, { content_id: a, index: ca.index }] })).toMatchObject({ ok: false, code: "bad_cites" });
-    expect(await run("propose_promotion", { ...base, cites: [{ content_id: a, index: ca.index }, { content_id: a, index: 99 }] })).toMatchObject({ ok: false, code: "bad_cites" });
-    expect(await run("propose_promotion", { ...base, target: "rule", cites: [] })).toMatchObject({ ok: false, code: "bad_param" });
-  });
-
-  it("手册目标走现有提案；范文批注批了出范文新版本（旧版不动）；写法批了出补丁、一直显示「已批，等发布」", async () => {
-    const { a, b, ca, cb } = await twoDrafts();
-    const cites = JSON.stringify([{ content_id: a, index: ca.index }, { content_id: b, index: cb.index }]);
-    const book = (await loadManifest(dir)).playbooks.find((e) => e.id === "ganhuo")!;
-    const pbArgs = { content_id: a, target: "playbook", genre: "ganhuo", text: `# 干货方法\n\n## 什么时候选它\n\n- 新骨架 v${book.current}\n`, note: "两篇都说要反转", cites };
-    expect(await run("propose_promotion", pbArgs)).toMatchObject({ ok: false, code: "bad_param" });
-    expect(await run("propose_promotion", { ...pbArgs, base_version: book.current + 1 })).toMatchObject({ ok: false, code: "stale", current: book.current });
-    const pb = await run("propose_promotion", { ...pbArgs, base_version: book.current });
-    expect(pb).toMatchObject({ ok: true, target: "playbook", proposal_id: expect.stringMatching(/^pp-/) });
-    await putExemplar({ id: "bench-toctou", genre: "ganhuo", kind: "exemplar", title: "TOCTOU", text: "# TOCTOU\n全文" }, dir);
-    expect(await run("propose_promotion", { content_id: a, target: "exemplar", exemplar_id: "bench-toctou", text: "[00:46] 改前 → 改后", note: "范文批注", cites })).toMatchObject({ ok: true, outcome: "proposed" });
-    expect(await run("propose_promotion", { content_id: a, target: "method", text: "中段每一关都要有真碰到的坑", note: "写法", cites })).toMatchObject({ ok: true, outcome: "proposed" });
-    const list = async () => (await listForChat(dir, {}) as { items: Array<{ item_id: string; gen: string; type: string; title: string; brief?: string; summary: string }> }).items;
-    const ex = (await list()).find((i) => i.type === "writing_promotion" && i.summary === "范文批注")!;
-    expect(ex.brief).toContain("故事要有反转");
-    expect(await chatDecide({ item_id: ex.item_id, gen: ex.gen, decision: "approve_promotion", founder_words: "你定", request_id: "r-1" }, dir)).toMatchObject({ ok: false, code: "founder_words_not_approval" });
-    expect(await chatDecide({ item_id: ex.item_id, gen: ex.gen, decision: "approve_promotion", founder_words: "批", request_id: "r-2" }, dir)).toMatchObject({ ok: true, status: "applied", exemplar_version: 2 });
-    expect(await fs.readFile(path.join(dir, "exemplars", "bench-toctou", "v1.md"), "utf8")).toBe("# TOCTOU\n全文");
-    // 范文版本上记着是哪份提案：重试只补状态，不再追加（Codex 复审 #2）
-    const { readExemplarManifest } = await import("../modules/exemplar/store.js");
-    expect((await readExemplarManifest(dir)).exemplars[0].versions.at(-1)).toMatchObject({ version: 2, promotion_id: expect.stringMatching(/^wp-/) });
-    expect(await readExemplarText("bench-toctou", 2, dir)).toMatch(/全文[\s\S]*追加批注[\s\S]*\[00:46\] 改前 → 改后/);
-    const me = (await list()).find((i) => i.type === "writing_promotion" && i.summary === "写法")!;
-    const r = await chatDecide({ item_id: me.item_id, gen: me.gen, decision: "approve_promotion", founder_words: "批这条", request_id: "r-3" }, dir);
-    expect(r).toMatchObject({ ok: true, status: "approved_pending_release", patch_file: expect.stringContaining("method-patches") });
-    expect(await fs.readFile(path.join(dir, String(r.patch_file)), "utf8")).toContain("中段每一关都要有真碰到的坑");
-    expect((await list()).find((i) => i.title === "写法改动已批，等发布")).toBeTruthy();
-    expect((await readPromotions(dir)).map((p) => p.status).sort()).toEqual(["applied", "approved_pending_release"]);
-  });
-
 });

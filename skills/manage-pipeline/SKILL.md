@@ -11,7 +11,7 @@ description: |
 1. 先确认当前宿主真实可见的能力。dsh 默认没有流水线管理工具；不要假装已经在那里创建定时任务。
 2. 有 `autocrew_pipeline` 时，先 `action:"list"` 查已有定义，`action:"templates"` 查当前模板，避免重复创建。按用户提供的周期、范围与时区准备定义；不要凭空假定发布账号、内容、数量或时间。
 3. 用 `action:"create"` 和实际 schema 支持的参数保存，或对已有任务 `enable` / `disable`。工具仅保存本地定义；必须另有可核实的执行器与运行记录，才能说“已自动执行”。
-4. 执行器须沿用相同写作契约：`autocrew_workflow prepare → autocrew_scout 宿主调研与选角 → autocrew_writer pack → 宿主写作 → submit → autocrew_review_desk 宿主审稿 → submit_status`。普通 MCP 由当前宿主完成模型判断，无需配置 engine；没有宿主在场的无人值守任务只有在用户明确选择后台执行后才用 `execution=engine`（后台审稿用 `review=engine`），并使用已配置服务的独立额度。未选角的任务等待用户，不能默选第一张；研究失败、待审或有问题的稿件不能当完成品。
+4. 执行器须沿用相同写作契约：照 `write-script` 技能走 `autocrew_draft`（start → verify_quote → 创始人定观点卡 angle → save → 自检 → prepare_final → 创始人在工作台点「定了」）。观点卡和定稿都要创始人本人拍板，无人值守任务最多推进到等他选卡或等他定稿，不能默选第一张、不能替他定；调研失败或自检没过的稿件不能当完成品。
 5. 若当前宿主没有调度执行能力，清楚区分“定义已保存”和“尚未启用执行”，给出准确剩余步骤；不要自行添加系统 cron 或宣称 OpenClaw Gateway 已注册。
 6. 发布授权与写稿排期分开。用户要求定期写稿不等于授权发布；发布仍走作者认可与发布前检查。最终报告定义、执行器状态、最后实际运行与待处理项。
 

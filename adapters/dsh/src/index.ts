@@ -39,12 +39,12 @@ export const inject = ["tools"];
 /**
  * 开机可用性摘要。**只读两个文件是否存在**，不加载配置、不碰 desktop 代码、
  * 不写盘——启动路径上一次探针都不该有副作用，而「写作线能不能真的跑」这件事
- * 归 `autocrew_workflow doctor` 判，不归 apply 判。
+ * 归写稿工具真跑时的回执判，不归 apply 判。
  *
  * 存在性不等于配得对（key 可能是空的），所以这行话说的是「有没有这个文件」，
  * 不说「配好了」——启动日志谎报就绪，比不打这行还糟。
  */
-async function readinessLine(dataDir: string, hasDoctor: boolean): Promise<string> {
+async function readinessLine(dataDir: string): Promise<string> {
   const has = async (file: string): Promise<boolean> => {
     try {
       await fs.access(path.join(dataDir, file));
@@ -59,9 +59,7 @@ async function readinessLine(dataDir: string, hasDoctor: boolean): Promise<strin
     ? search
       ? ""
       : "；缺 search.json = 调研取不到网页来源，只能靠创作者自己给材料"
-    : hasDoctor
-      ? "；缺 engine.json = 写稿引擎未配置，跑 autocrew_workflow doctor 看缺哪一项"
-      : `；缺 engine.json = 写稿引擎未配置，在 ${path.join(dataDir, "engine.json")} 填 baseUrl/apiKey/model`;
+    : `；缺 engine.json = 写稿引擎未配置，在 ${path.join(dataDir, "engine.json")} 填 baseUrl/apiKey/model`;
   return `readiness: dataDir=${dataDir} engine.json=${engine ? "present" : "missing"} search.json=${search ? "present" : "missing"}${hint}`;
 }
 
@@ -88,10 +86,7 @@ export async function apply(ctx: Context, config: Config): Promise<void> {
   }
 
   // 一行可用性摘要。放在工具注册之后:先保证能力在,再说环境齐不齐。
-  // doctor 的提示只在 autocrew_workflow **真的注册进去了**时才给——指一个不存在的
-  // 工具让人去跑,是比不给提示更坏的提示。
-  const hasDoctor = definitions.some((d) => d.name === "autocrew_workflow");
-  log.info("%s", await readinessLine(getDataDir(config.dataDir || undefined), hasDoctor));
+  log.info("%s", await readinessLine(getDataDir(config.dataDir || undefined)));
 
   if (!config.installPreset) {
     log.info("agent preset '%s' not installed (installPreset: false)", PRESET_ID);

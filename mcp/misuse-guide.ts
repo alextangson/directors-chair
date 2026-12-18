@@ -9,13 +9,11 @@ type Json = Record<string, unknown>;
 interface Rule { tool: string; action?: string; match?: RegExp; next: Json }
 
 const RULES: Rule[] = [
-  { tool: "autocrew_writer", action: "submit", match: /pack_id|写作包|pack/, next: { tool: "autocrew_writer", params: { action: "pack" }, why: "先领写作包（pack），用它返回的 content_id / pack_id 再 submit" } },
-  { tool: "autocrew_review_desk", action: "submit", match: /写作包|writer pack/, next: { tool: "autocrew_writer", params: { action: "pack" }, why: "这篇还没走完写稿：先 writer pack → submit，submit 会直接带回审稿包" } },
-  { tool: "autocrew_review_desk", action: "submit", next: { tool: "autocrew_review_desk", params: { action: "pack" }, why: "先 review_desk pack 领审稿材料，用它的 review_pack_id / attempt 再 submit" } },
-  { tool: "autocrew_workflow", action: "select_angle", match: /简报|brief/, next: { tool: "autocrew_workflow", params: { action: "prepare" }, why: "还没有调研简报：先 prepare 并完成调研，拿到候选和 brief_revision 再选角度" } },
-  { tool: "autocrew_scout", match: /invalid_perspective/, next: { tool: "autocrew_scout", why: "perspective 填 audience / evidence / counter / benchmark 之一再调（read_page 要带）" } },
-  { tool: "autocrew_scout", match: /搜索能力未配置/, next: { tool: "autocrew_scout", params: { action: "read_page" }, why: "没配搜索 key：用你自己的搜索找网址，再 read_page{perspective,url}" } },
-  { tool: "autocrew_scout", match: /task_id|task_required/, next: { tool: "autocrew_scout", params: { action: "prepare" }, why: "先 prepare 领调研任务，之后每次都带 topic_id + task_id" } },
+  { tool: "autocrew_draft", match: /要带 content_id|not_found/, next: { tool: "autocrew_draft", params: { action: "start" }, why: "先 start{inspiration} 建稿或 start{content_id} 接手，用它返回的 content_id / version 再调" } },
+  { tool: "autocrew_draft", match: /要带 base_version/, next: { tool: "autocrew_draft", params: { action: "start" }, why: "base_version 是你最后读到的版本号：start{content_id} 读一次 version 再带上" } },
+  { tool: "autocrew_draft", action: "save", match: /needs_angle/, next: { tool: "autocrew_draft", params: { action: "angle" }, why: "先出观点卡让创始人选，用 angle 记下（founder_words 照抄原话）再 save" } },
+  { tool: "autocrew_draft", action: "verify_quote", match: /quote_not_found|quote_unverifiable|fetch_failed/, next: { tool: "autocrew_draft", params: { action: "verify_quote" }, why: "从原网页逐字复制 15–60 字原句再核；核不到就不写成事实" } },
+  { tool: "autocrew_draft", action: "prepare_final", match: /bad_citations|unsourced_open/, next: { tool: "autocrew_draft", params: { action: "verify_quote" }, why: "没出处的事实句先 verify_quote 补证据，或删掉、改成判断（kind:judgment），再 prepare_final" } },
   { tool: "autocrew_editorial", match: /用户明确|确认/, next: { tool: "autocrew_editorial", why: "先向创作者确认，确认后带 user_confirmed:true 重调" } },
   { tool: "autocrew_video", action: "register", next: { tool: "autocrew_video", params: { action: "status" }, why: "先看 status：登记要用交接包里的 manifest_hash 等字段" } },
   { tool: "autocrew_publish", match: /pre_publish/, next: { tool: "autocrew_pre_publish", params: { action: "check" }, why: "先跑发布前检查，全过再发布" } },

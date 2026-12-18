@@ -50,6 +50,8 @@ export interface FounderAngle {
   founderWords: string;
   chosenAt: string;
   topicHash: string;
+  /** 写下这条共享选题立意的稿件 id（B15）：同选题并存两篇空白稿时，第二篇保留自己的立意、不覆写共享立意 */
+  ownerContentId?: string;
 }
 
 export interface Topic {
@@ -1817,6 +1819,12 @@ export interface TransitionOptions {
   /** 只越得过**状态图形状**（看板拖拽这类人工工具）；越不过阶段门（spec §1.2） */
   force?: boolean;
   /**
+   * 仅限受信任的定稿/整包审批内部入口传入（B01/B02），绝不从外部 IPC / MCP params 透传。
+   * - workbench_finalize：普通薄路径稿工作台定稿（draft-finalize / script-finalize）
+   * - package_approval：派生公众号/英文版整包审批（inbox-decide）
+   */
+  trustedApproval?: "workbench_finalize" | "package_approval";
+  /**
    * 调用方手里那一版的状态。与盘上不符即拒绝、不覆盖——开着的旧标签页与
    * 推进按钮双击都靠它，人看到的是一句人话而不是被静默改掉的状态。
    */
@@ -1840,6 +1848,11 @@ export interface TransitionOptions {
    * 缺省 = 内部流程（写手转正、交接、登记），不写决定也不拦。
    */
   decidedBy?: Editor;
+  /**
+   * 锁内前置提交钩子（B03/B04）：在状态、正文哈希、阶段门全部核验通过后，于同一把 contentWrite 锁内执行
+   * （例如合并台账、写 citations.json、冻结记忆授权）。返回 ok:false 则中止整个流转、不改状态。
+   */
+  beforeCommit?: (current: Content) => Promise<{ ok: true; patch?: ContentUpdates } | { ok: false; code?: string; error: string }>;
 }
 
 /** 封面是否已定稿：复用既有判定（选用即写 approvedLabel，revise 掉它即作废） */
@@ -1880,10 +1893,39 @@ export async function stageBlockReason(
  * 只读预检：这次流转会不会被状态机或阶段门拒绝。写口在过认领门之前先跑它，
  * 被拒的流转就不会留下新占或续约的认领（P6 §13.4-D 同一原则）。锁内的正式检查照旧。
  */
+const PRE_APPROVAL_STATUSES: ReadonlySet<ContentStatus> = new Set([
+  "topic_saved", "drafting", "needs_evidence", "draft_ready", "reviewing", "revision",
+]);
+
+/** B01/B02：薄路径稿必须走工作台定稿，派生稿必须走整包审批；通用流转 / update(status) 均不可绕过 */
+function approvalChannelRefusal(
+  content: Content,
+  currentStatus: ContentStatus,
+  targetStatus: ContentStatus,
+  trustedApproval?: TransitionOptions["trustedApproval"],
+): { code: string; error: string } | null {
+  if (targetStatus !== "approved" || !PRE_APPROVAL_STATUSES.has(currentStatus)) return null;
+  if (content.derivedFrom && trustedApproval !== "package_approval") {
+    return {
+      code: "derived_use_package_approval",
+      error: content.derivedFrom.kind === "wechat_article"
+        ? "派生公众号文章必须走图文整包审批（等你拍板里的认稿），不能经通用状态流转直接批准"
+        : "派生稿件必须走对应的整包审批，不能经通用状态流转直接批准",
+    };
+  }
+  if (content.draftPath && !content.derivedFrom && trustedApproval !== "workbench_finalize") {
+    return {
+      code: "workbench_finalize_required",
+      error: "薄路径稿必须走工作台定稿（落 draftFinal、citations.json 与记忆勾选），不能经通用状态流转绕过",
+    };
+  }
+  return null;
+}
+
 export async function transitionPreflight(
   contentId: string,
   targetStatus: ContentStatus,
-  opts?: Pick<TransitionOptions, "force" | "viaHandoff" | "decidedBy">,
+  opts?: Pick<TransitionOptions, "force" | "viaHandoff" | "decidedBy" | "trustedApproval">,
   dataDir?: string,
 ): Promise<Pick<TransitionResult, "ok" | "error" | "blocked" | "code">> {
   const content = isContentId(contentId) ? await getContent(contentId, dataDir) : null;
@@ -1899,6 +1941,8 @@ export async function transitionPreflight(
   // 本体 §2.1 认稿硬门：模型推到认稿及之后一律拒（force 越得过状态图，越不过这里）
   const refused = modelTransitionRefusal(targetStatus, opts?.decidedBy);
   if (refused) return { ok: false, blocked: true, error: refused, code: "founder_decision_required" };
+  const channelRefused = approvalChannelRefusal(content, currentStatus, targetStatus, opts?.trustedApproval);
+  if (channelRefused) return { ok: false, blocked: true, ...channelRefused };
   return { ok: true };
 }
 
@@ -1972,12 +2016,21 @@ async function transitionStatusLocked(
   if (blocked) return { ok: false, blocked: true, error: await editingMessage(blocked, contentId, dataDir), ...(blocked === EDITING_VIA_HANDOFF ? { code: "editing_requires_handoff" } : {}) };
   const refused = modelTransitionRefusal(targetStatus, opts?.decidedBy);
   if (refused) return { ok: false, blocked: true, error: refused, code: "founder_decision_required" };
+  const channelRefused = approvalChannelRefusal(content, currentStatus, targetStatus, opts?.trustedApproval);
+  if (channelRefused) return { ok: false, blocked: true, ...channelRefused };
+
+  let hookPatch: ContentUpdates | undefined;
+  if (opts?.beforeCommit) {
+    const pre = await opts.beforeCommit(content);
+    if (!pre.ok) return { ok: false, ...(pre.code ? { code: pre.code } : {}), error: pre.error };
+    hookPatch = pre.patch;
+  }
 
   const now = new Date().toISOString();
   const patch = typeof opts?.patch === "function" ? opts.patch(content) : opts?.patch;
   // 从范围外进入系列白名单状态才记时间；白名单内部流转（draft_ready→approved…）不算重新进入
   const entersSeries = SERIES_STATES.has(targetStatus) && !SERIES_STATES.has(currentStatus);
-  const updates: StatusfulUpdates = { ...(patch ?? {}), status: targetStatus, ...(entersSeries ? { seriesEnteredAt: now } : {}) };
+  const updates: StatusfulUpdates = { ...(hookPatch ?? {}), ...(patch ?? {}), status: targetStatus, ...(entersSeries ? { seriesEnteredAt: now } : {}) };
   // 创始人的「定了」（薄路径 draftFinal）只对认稿状态作数：从认稿及之后拉回写稿段就清掉，交接不再认它
   if (content.draftFinal && FOUNDER_ONLY_STATUSES.has(currentStatus) && !FOUNDER_ONLY_STATUSES.has(targetStatus)) updates.draftFinal = undefined;
 
@@ -2000,7 +2053,7 @@ async function transitionStatusLocked(
   // Auto-trigger: draft_ready → reviewing (signal to caller)
   let autoTriggered: string | undefined;
   if (targetStatus === "draft_ready") {
-    autoTriggered = "draft_ready reached — auto-transition to reviewing recommended (run content-review)";
+    autoTriggered = "draft_ready reached — auto-transition to reviewing recommended";
   }
 
   // Set publishedAt when transitioning to published

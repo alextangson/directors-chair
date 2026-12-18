@@ -18,7 +18,7 @@ import {
 import { openaiSseResponse, bodyText } from "../engine/sse-fixtures.js";
 
 const REPO_SKILLS = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..", "..", "skills");
-const REPO_GUI_SKILL_IDS = ["content-review", "humanizer-zh", "platform-rewrite", "style-calibration", "topic-ideas"];
+const REPO_GUI_SKILL_IDS = ["style-calibration"];
 
 let tmpRoot: string;
 let warn: ReturnType<typeof vi.spyOn>;
@@ -355,7 +355,7 @@ describe("技能索引注入 system prompt", () => {
 });
 
 describe("仓库真实技能（回归护栏）", () => {
-  it("首批 5 个技能全部通过 fail-closed 门控且 GUI 节 ≤6000 字符", async () => {
+  it("仓库里带 GUI 节的技能全部通过 fail-closed 门控且 GUI 节 ≤6000 字符", async () => {
     const skills = await listGuiSkills(REPO_SKILLS);
 
     expect(skills.map((s) => s.id)).toEqual(REPO_GUI_SKILL_IDS);

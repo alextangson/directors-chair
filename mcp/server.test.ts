@@ -3,7 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { handleMcpRequest, normalizeSession, runner, DEFAULT_HOST, HOST_PARAM, SESSION_PARAM, UNKNOWN_SESSION } from "./server.js";
-import { ADOPTION_HOST_DENIED, HOST_HIDDEN_TOOLS, hostAuthorize, hostPolicy } from "./host-policy.js";
+import { ADOPTION_HOST_DENIED, HOST_HIDDEN_TOOLS, RETIRED_WRITING_TOOLS, hostAuthorize, hostCanWrite, hostPolicy } from "./host-policy.js";
 
 // 宿主限权会读「资料库启用了没有」：别读到这台机器上真实资料库的状态（本机已启用本体时话术会变），指向空的本机目录
 beforeAll(() => { vi.stubEnv("AUTOCREW_LOCAL_DIR", mkdtempSync(path.join(os.tmpdir(), "autocrew-mcp-test-machine-"))); });
@@ -30,7 +30,7 @@ describe("MCP protocol adapters", () => {
   it("supports a commercial authorization boundary", async () => {
     const authorize = vi.fn(async () => ({ ok: false as const, error: "plan limit" }));
     const response = await handleMcpRequest(
-      { id: 3, method: "tools/call", params: { name: "autocrew_humanize", arguments: { action: "humanize_zh", text: "测试" } } },
+      { id: 3, method: "tools/call", params: { name: "autocrew_status", arguments: {} } },
       { principal: { subject: "user-1", plan: "free" }, host: "codex", authorize },
     );
     expect(authorize).toHaveBeenCalledOnce();
@@ -40,7 +40,7 @@ describe("MCP protocol adapters", () => {
   it("按宿主限权：codex 与 claude-code 一样能调写稿工具；采纳对所有命名宿主都拒（2026-10-02）", async () => {
     for (const host of ["codex", "claude-code"]) {
       const r = await handleMcpRequest(
-        { id: 5, method: "tools/call", params: { name: "autocrew_humanize", arguments: { action: "humanize_zh", text: "测试" } } },
+        { id: 5, method: "tools/call", params: { name: "autocrew_status", arguments: {} } },
         { principal: { subject: host, plan: "local" }, host, authorize: hostAuthorize(host) },
       );
       expect((r?.result as { content: Array<{ text: string }> }).content[0].text).not.toBe(ADOPTION_HOST_DENIED);
@@ -51,11 +51,11 @@ describe("MCP protocol adapters", () => {
   it("records usage for an allowed tool call", async () => {
     const recordUsage = vi.fn();
     const response = await handleMcpRequest(
-      { id: 4, method: "tools/call", params: { name: "autocrew_humanize", arguments: { action: "humanize_zh", text: "首先，我们需要深入探讨。" } } },
+      { id: 4, method: "tools/call", params: { name: "autocrew_status", arguments: {} } },
       { principal: { subject: "user-2", plan: "pro", workspaceId: "ws-1" }, host: "codex", recordUsage },
     );
     expect(response?.result).toBeDefined();
-    expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ subject: "user-2", tool: "autocrew_humanize", ok: true }));
+    expect(recordUsage).toHaveBeenCalledWith(expect.objectContaining({ subject: "user-2", tool: "autocrew_status", ok: true }));
   });
 });
 
@@ -217,7 +217,8 @@ describe("工具表面瘦身：tools/list 按宿主过滤（P6 §3.7）", () => 
       const names = await listedNames(host);
       for (const hidden of HOST_HIDDEN_TOOLS) expect(names).not.toContain(hidden);
       expect(names).toEqual(all.filter((name) => !HOST_HIDDEN_TOOLS.has(name)));
-      expect(names).toEqual(expect.arrayContaining(["autocrew_workflow", "autocrew_writer", "autocrew_review_desk"]));
+      expect(names).toEqual(expect.arrayContaining(["autocrew_draft", "autocrew_benchmark", "autocrew_insights", "autocrew_topic"]));
+      for (const retired of RETIRED_WRITING_TOOLS) expect(names).not.toContain(retired);
     }
   });
 
@@ -225,14 +226,42 @@ describe("工具表面瘦身：tools/list 按宿主过滤（P6 §3.7）", () => 
     expect(await listedNames("codex")).toEqual(await listedNames("claude-code"));
   });
 
-  it("不列 ≠ 不能调：claude-code 硬调隐藏工具照常执行，回执多一句 host_note；local-user 没有这句", async () => {
-    const call = { id: 61, method: "tools/call", params: { name: "autocrew_humanize", arguments: { action: "humanize_zh", text: "首先，我们需要深入探讨。" } } };
+  it("不列 ≠ 不能调：claude-code 硬调未退役的隐藏工具照常执行，回执多一句 host_note；local-user 没有这句", async () => {
+    const call = { id: 61, method: "tools/call", params: { name: "autocrew_pro_status", arguments: {} } };
     const hosted = await handleMcpRequest(call, as("claude-code"));
     const structured = (hosted?.result as { structuredContent: Record<string, unknown> }).structuredContent;
-    expect(structured.host_note).toMatch(/autocrew_humanize 不在宿主工具清单里/);
+    expect(structured.host_note).toMatch(/autocrew_pro_status 不在宿主工具清单里/);
     expect(Object.keys(structured).length).toBeGreaterThan(1); // 工具真的跑了，不是只回一句提示
     const local = await handleMcpRequest(call, as(DEFAULT_HOST));
     expect((local?.result as { structuredContent: Record<string, unknown> }).structuredContent).not.toHaveProperty("host_note");
+  });
+});
+
+describe("写稿 Harness v2：旧写稿链对命名宿主退役，工作台不受影响", () => {
+  it.each([...RETIRED_WRITING_TOOLS])("命名宿主硬调 %s 被拒，回执指向 autocrew_draft 与 autocrew_benchmark", async (tool) => {
+    for (const host of ["claude-code", "codex", "workbuddy", "dsh"]) {
+      const r = await handleMcpRequest({ id: 80, method: "tools/call", params: { name: tool, arguments: { action: "prepare" } } }, as(host));
+      const result = r?.result as { isError?: boolean; structuredContent: Record<string, unknown> };
+      expect(result.isError).toBe(true);
+      expect(result.structuredContent).toMatchObject({ ok: false, code: "tool_retired", next_action: { tool: "autocrew_draft", params: { action: "start" } } });
+      expect(String(result.structuredContent.error)).toMatch(/autocrew_draft[\s\S]*autocrew_benchmark/);
+      expect(hostPolicy(host, tool, {}).ok).toBe(false);
+    }
+  });
+
+  it("LOCAL_HOST（工作台 / CLI）照常放行这些工具：不经限权拒绝，真的进到工具里", async () => {
+    for (const tool of RETIRED_WRITING_TOOLS) {
+      expect(hostPolicy(DEFAULT_HOST, tool, { action: "prepare" })).toEqual({ ok: true });
+      const r = await handleMcpRequest({ id: 81, method: "tools/call", params: { name: tool, arguments: { action: "status" } } }, as(DEFAULT_HOST));
+      const structured = (r?.result as { structuredContent?: Record<string, unknown> }).structuredContent;
+      expect(structured?.code).not.toBe("tool_retired");
+    }
+  });
+
+  it("hostCanWrite：命名宿主能写稿（autocrew_draft 放行）", () => {
+    for (const host of ["claude-code", "codex", "workbuddy", "dsh", DEFAULT_HOST]) expect(hostCanWrite(host)).toBe(true);
+    expect(hostPolicy("codex", "autocrew_draft", { action: "start" })).toEqual({ ok: true });
+    expect(hostPolicy("codex", "autocrew_benchmark", { action: "list" })).toEqual({ ok: true });
   });
 });
 

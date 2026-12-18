@@ -143,9 +143,10 @@ describe("/api/* rejects named host tokens", () => {
 
   it("leaves /mcp open to the codex token, still under its host policy", async () => {
     const codexTools = await listedTools(codexToken);
-    // 2026-10-02 起 codex 与别的命名宿主能力一样：写稿工具也列；采纳仍拒
+    // 写稿 Harness v2：codex 与别的命名宿主统一列 autocrew_draft，旧 autocrew_writer 已退役；采纳仍拒
     expect(codexTools).toContain("autocrew_status");
-    expect(codexTools).toContain("autocrew_writer");
+    expect(codexTools).toContain("autocrew_draft");
+    expect(codexTools).not.toContain("autocrew_writer");
     const denied = await mcp(codexToken, "tools/call", { name: "autocrew_content", arguments: { action: "adoption", content_id: "content-1-abc" } });
     expect(denied.status).toBe(200);
     expect(((await denied.json()) as { result: { isError?: boolean } }).result.isError).toBe(true);
@@ -187,7 +188,8 @@ describe("repo .mcp.json entry identifies as claude-code", () => {
       { jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "autocrew_content", arguments: { action: "adoption", content_id: "content-1-abc" } } },
     ].map((m) => m)).then((r) => [r.find((x) => x.id === 1)!, r.find((x) => x.id === 2)!]);
     const names = (list.result.tools as Array<{ name: string }>).map((t) => t.name);
-    expect(names).toContain("autocrew_writer");
+    expect(names).toContain("autocrew_draft");
+    expect(names).not.toContain("autocrew_writer");
     expect(names).not.toContain("autocrew_generate");
     expect(adopt.result.isError).toBe(true);
     expect(JSON.stringify(adopt.result)).toContain("宿主不能代填");

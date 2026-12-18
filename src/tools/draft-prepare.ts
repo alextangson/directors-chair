@@ -9,27 +9,36 @@ import { isRealDraft } from "../storage/first-body-guard.js";
 import { buildChecklist, locateMapping, normalizeMapping, saveChecklist, type FinalChecklist, type MappingInput } from "../modules/draft/draft-final.js";
 import { coverageProblems } from "../modules/draft/draft-finalize.js";
 import { currentVersion, workbenchUrl } from "../modules/draft/draft-types.js";
-import { pendingLessons } from "../modules/draft/draft-feedback.js";
+import { buildMemoryProposal, MemoryError, type MemoryDiffProposal } from "../modules/draft/memory-proposal.js";
 import { fail, withVersion } from "./draft-version.js";
-import { bodyHash } from "../modules/draft/draft-types.js";
+import { bodyHash, summarizeTestReads } from "../modules/draft/draft-types.js";
 import type { DraftArgs } from "./draft-args.js";
 
 type R = Record<string, unknown>;
 
 /**
- * 最近一次观众试读（spec 2026-10-15 §15.12）：带类型、状态和被读正文的 hash；对应的是旧版本就写明。
- * 失败 / 不支持不算「已审」。旧稿只有 Codex 审稿的，照旧报最近一次。
+ * 多路自检汇总（Codex #12）：按角色取最新一条，只有读的是当前正文且 ok 才算该角色完成。
+ * 旧稿只有 Codex 审稿的，照旧报最近一次。
  */
 export function reviewSummary(c: Content, version: number): Record<string, unknown> {
-  const read = c.draftPath?.testReads?.at(-1);
-  if (read) {
-    const current = read.body_hash === bodyHash(c.body ?? "");
-    return { version, kind: "viewer_test_read", status: read.status, reviewed: read.status === "ok", read_version: read.version, current,
-      ...(current ? {} : { note: "这是修改前那版的试读" }), ...(read.status === "ok" ? {} : { note_status: read.status === "failed" ? "试读失败，不算已审" : "这个宿主做不了试读，不算已审" }) };
+  if (c.draftPath?.testReads?.length) {
+    const s = summarizeTestReads(c.draftPath.testReads, bodyHash(c.body ?? ""));
+    return { version, kind: "test_reads", reviewed: s.done.length > 0, done: s.done, roles: s.roles };
   }
   const last = c.draftPath?.reviewNotes?.at(-1);
   if (!last) return { version, has_notes: false, reviewed: false };
   return { version, has_notes: true, reviewed_version: last.version, current: last.version === version, ...(last.version === version ? {} : { note: `审的是第 ${last.version} 版，之后又改过` }) };
+}
+
+/** 记忆提案：解析不了 / 目标对不上 / 记忆目录不安全都是可见错误，不悄悄丢掉提案 */
+async function proposalOf(a: DraftArgs, c: Content): Promise<{ proposal?: MemoryDiffProposal } | R> {
+  try {
+    const p = await buildMemoryProposal(c.id, c.title, draftHash(c), a.memoryDiff, a.dataDir);
+    return p ? { proposal: p } : {};
+  } catch (e) {
+    if (e instanceof MemoryError) return fail(e.code, e.message);
+    throw e;
+  }
 }
 
 async function prepare(a: DraftArgs, c: Content, tx: ContentTx, mapping: MappingInput[]): Promise<R> {
@@ -41,19 +50,23 @@ async function prepare(a: DraftArgs, c: Content, tx: ContentTx, mapping: Mapping
   const items = buildChecklist(c.body, located.spans, entries);
   const problems = coverageProblems(c, items);
   if (problems.length) return fail("coverage_invalid", "这份清单交接出处门过不了，创始人点「定了」也会被拒：按 errors 改映射或正文再交", { errors: problems });
-  const checklist: FinalChecklist = { draft_hash: draftHash(c), prepared_at: new Date().toISOString(), items, review: reviewSummary(c, version) };
+  const memory = await proposalOf(a, c);
+  if ("ok" in memory) return memory;
+  const proposal = (memory as { proposal?: MemoryDiffProposal }).proposal;
+  const checklist: FinalChecklist = { draft_hash: draftHash(c), prepared_at: new Date().toISOString(), items, review: reviewSummary(c, version), ...(proposal ? { memory_proposal: proposal } : {}) };
   await saveChecklist(c.id, checklist, a.dataDir);
   await tx.write({ draftPath: { ...c.draftPath!, checklistAt: checklist.prepared_at } });
-  return { ok: true, checklist, expected: { title: c.title, body: c.body, platform: c.platform }, status: c.status, feedback: c.draftPath?.feedback };
+  return { ok: true, checklist, expected: { title: c.title, body: c.body, platform: c.platform }, status: c.status, derived: c.derivedFrom?.kind ?? null };
 }
 
-/** 这篇攒下的待批规则：读档案失败不挡定稿清单，但回执带原始错误（不静默） */
-async function lessonsOf(contentId: string, feedback: Parameters<typeof pendingLessons>[1], dataDir?: string): Promise<R> {
-  try {
-    return await pendingLessons(contentId, feedback, dataDir);
-  } catch (err) {
-    return { pending_lessons: [], lessons_error: `读不了档案里这篇攒下的待批规则：${err instanceof Error ? err.message : String(err)}。如实告诉创始人` };
+function nextNote(contentId: string, derived: unknown, unsourced: number, proposal: MemoryDiffProposal | undefined): Record<string, unknown> {
+  const tail = `${unsourced ? `有 ${unsourced} 处没出处：他可以保留，或让你补出处 / 删掉后重新 prepare_final。` : ""}之后再改正文，这份清单就作废，要重新 prepare_final。`;
+  if (derived === "wechat_article") {
+    return { tool: "autocrew_content", params: { action: "wechat_article", content_id: contentId, article: { op: "status" } },
+      note: `这是由视频派生的公众号文章：批准走整包审阅——调 wechat_article status 拿审阅页给创始人，标题、创作来源等「还不能批」的项补齐后由他批整包。${tail}` };
   }
+  const memo = proposal ? `「顺手记进我的说话」提案 ${proposal.items.length} 条也在工作台上，他勾选后随「定了」一起写；替换 / 删除 / 提权的条目默认不勾。` : "";
+  return { note: `把工作台链接给创始人，请他看清单后点「定了」。${memo}${tail}` };
 }
 
 export async function draftPrepareFinal(a: DraftArgs): Promise<R> {
@@ -67,17 +80,15 @@ export async function draftPrepareFinal(a: DraftArgs): Promise<R> {
     if (!moved.ok) return fail("transition_failed", moved.error ?? "没能推到「等你认稿」");
   }
   const unsourced = checklist.items.filter((i) => i.status === "unsourced");
-  const lessons = await lessonsOf(a.contentId!, r.feedback as Parameters<typeof pendingLessons>[1], a.dataDir);
+  const proposal = checklist.memory_proposal;
   return {
-    ...lessons,
     ok: true,
     status: "draft_ready",
     items: checklist.items.map((i) => ({ id: i.id, status: i.status, ...(i.kind ? { kind: i.kind } : {}), text: i.text, evidence_ids: i.evidence_ids, ...(i.reason ? { reason: i.reason } : {}), ...(i.needs_human.length ? { needs_human: i.needs_human } : {}) })),
     unsourced: unsourced.length,
     review: checklist.review,
     workbench_url: workbenchUrl(a.contentId!),
-    next_action: {
-      note: `把链接给创始人，请他在工作台看清单后点「定了」。再用 feedback_history 把这篇的意见和别的稿比：同一个意思在另一篇不同的稿里也出现过，才 propose_promotion（只在这篇出现的不提）。${(lessons.pending_lessons as unknown[]).length ? `同一条消息里把 pending_lessons 按编号列给他（有 conflicts_with 的两条并排），附现在生效 ${String(lessons.active_rule_count)} / ${String(lessons.rule_cap)} 条，请他回哪几条要 / 不要 / 替换第几条；他回了就逐条 autocrew_review_inbox decide，没回就不管。` : ""}${(lessons.repeated_rules as unknown[] | undefined)?.length ? "repeated_rules 里的规则早就有了，这次他又提：告诉他「这条已有，说明它没管住」。" : ""}${unsourced.length ? `有 ${unsourced.length} 处没出处：他可以保留，或让你补出处 / 删掉后重新 prepare_final。` : ""}之后再改正文，这份清单就作废，要重新 prepare_final。`,
-    },
+    ...(proposal ? { memory_proposal: { proposal_hash: proposal.proposal_hash, items: proposal.items, warnings: proposal.warnings } } : {}),
+    next_action: nextNote(a.contentId!, r.derived, unsourced.length, proposal),
   };
 }

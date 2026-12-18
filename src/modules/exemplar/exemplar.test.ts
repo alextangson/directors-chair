@@ -160,8 +160,8 @@ describe("每体裁 6 篇完整范文上限（Codex 复审 #6）", () => {
 });
 
 describe("写法一节锁版", () => {
-  it("技能里有写法一节；立意时存快照，技能改了续写仍按锁住的那一版取", async () => {
-    expect((await currentMethod()).text).toContain("怎么让人看下去");
+  // v2（spec 2026-12-19 §5）仓库技能已删「写法」一节；这里只测锁版机制本身（旧稿续写仍能按快照取）
+  it("立意时存快照，技能改了续写仍按锁住的那一版取", async () => {
     const skill = path.join(dir, "SKILL.md");
     await fs.writeFile(skill, "前\n<!-- method:start -->\n写法一\n<!-- method:end -->\n后");
     const v1 = await pinMethod(dir, skill);

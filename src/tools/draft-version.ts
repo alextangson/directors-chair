@@ -1,9 +1,10 @@
 /**
  * 乐观版本号（再收窄 #1）：save / angle / prepare_final 带 base_version（读到的版本号）。
  * 比对和写入在同一把单稿写锁里（contentTransaction），对不上就拒，回最新版本号和正文差异——
- * 防的是创始人在工作台手改时，agent 存稿把它盖掉。不认领、不发令牌。
+ * 防的是创始人在工作台手改时，agent 存稿把它盖掉。不发令牌；已有活写手认领时核 claim_token。
  */
-import { contentTransaction, getVersion, type Content, type ContentTx } from "../storage/local-store.js";
+import { contentTransaction, getVersion, LOCAL_HOST, type Content, type ContentTx } from "../storage/local-store.js";
+import { assertClaimToken } from "../storage/claims.js";
 import { currentVersion } from "../modules/draft/draft-types.js";
 import { stageRefusal } from "./draft-start.js";
 import type { DraftArgs } from "./draft-args.js";
@@ -27,6 +28,15 @@ async function conflict(c: Content, base: number, dataDir?: string): Promise<R> 
   });
 }
 
+/** B16：共有活写手认领校验，供 withVersion / verify_quote / start 副作用写入共用 */
+export function activeClaimRefusal(c: Content, host: string, claimToken?: string): R | null {
+  if (c.claim?.employee === "writer" && c.claim.host !== LOCAL_HOST) {
+    const gate = assertClaimToken(c, host, claimToken);
+    if (!gate.ok) return fail(gate.code, gate.error, { holder: gate.holder });
+  }
+  return null;
+}
+
 /** 稿在、走这条路、还在写稿段、版本对得上，才在同一把锁里执行写入 */
 export function withVersion(a: DraftArgs, fn: (c: Content, tx: ContentTx) => Promise<R>): Promise<R> {
   if (!a.contentId) return Promise.resolve(fail("bad_param", "要带 content_id（start 返回的那个）"));
@@ -34,9 +44,14 @@ export function withVersion(a: DraftArgs, fn: (c: Content, tx: ContentTx) => Pro
   return contentTransaction(a.contentId, a.dataDir, async (tx) => {
     const c = await tx.read();
     if (!c) return fail("not_found", `稿件不存在：${a.contentId}`);
-    if (!c.draftPath) return fail("not_started", "这篇还没用 autocrew_draft 接手：先调 start{content_id}", { next_action: { tool: "autocrew_draft", params: { action: "start", content_id: c.id } } });
+    // 先看来源 / 阶段（英文版派生稿一律拒），再看有没有接手
     const stage = stageRefusal(c);
     if (stage) return stage;
+    if (!c.draftPath) return fail("not_started", "这篇还没用 autocrew_draft 接手：先调 start{content_id}", { next_action: { tool: "autocrew_draft", params: { action: "start", content_id: c.id } } });
+    // 有 AI 宿主的活写手认领：只有认领者本人（带令牌）能写（Codex #9）。
+    // 创始人在工作台手改留下的 local-user 认领不在此列：他的改动由 base_version 保护，agent 读最新版后照常能接着改。
+    const claimed = activeClaimRefusal(c, a.host, a.claimToken);
+    if (claimed) return claimed;
     if (currentVersion(c) !== a.baseVersion) return conflict(c, a.baseVersion!, a.dataDir);
     return fn(c, tx);
   });

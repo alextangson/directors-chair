@@ -1,14 +1,30 @@
 /**
- * 灵感 → 拍 A-roll 的薄路径（docs/2026-10-04-idea-to-aroll-replan.md）共用的形状。
- * 一个会话、一个 agent 写完一篇抖音口播；AutoCrew 只存东西、给数据、核事实。
+ * 统一轻量写稿主线（Harness v2 §3；前身是 2026-10-04 灵感 → A-roll 薄路径）共用的形状。
+ * 一个会话、一个 agent 写完一篇稿（默认抖音口播，也支持公众号 / 小红书 / B 站 / 视频号 / X / YouTube）；
+ * AutoCrew 只存东西、给数据、核事实。
  */
 import { createHash } from "node:crypto";
 import type { DraftFeedbackRecord } from "./draft-feedback.js";
 import type { PlaybookPin } from "../playbook/types.js";
 import type { ExemplarPin, MethodPin } from "../exemplar/types.js";
-import type { RivalRecord } from "./rival-store.js";
 
-/** 先磨开头（spec 2026-10-15 §7、§15.13）：每一轮 3 个候选；创始人选中（或改一句）才写全文 */
+/** 旧比稿记录（2026-11 试行，已退役）：只读历史字段，旧稿反序列化不炸 */
+export interface RivalRecord {
+  id: string;
+  status: "running" | "done" | "failed";
+  brief_hash: string;
+  angle_key: string;
+  model: string;
+  started_at: string;
+  finished_at?: string;
+  body?: string;
+  reason?: string;
+  usage?: Record<string, unknown>;
+  cost_usd_estimate?: number;
+  pick?: { picked: "host" | "rival" | "merged"; founder_words: string; version: number; test_reads: { host: string | null; rival: string | null }; at: string };
+}
+
+/** 旧流程的开头三选一记录（已退役，只读历史字段） */
 export interface OpeningPick {
   round: number;
   candidates: string[];
@@ -21,14 +37,42 @@ export interface OpeningPick {
   at: string;
 }
 
-/** 观众试读（§7、§15.11、§15.12）：记在它读的那一版上，body_hash 对得上才算这一版的 */
+export const TEST_READ_ROLES = ["logic", "audience", "voice", "viewer"] as const;
+export type TestReadRole = (typeof TEST_READ_ROLES)[number];
+
+/** 独立自检（逻辑 / 老板观众 / 口吻 / 旧观众试读）：记在它读的那一版上，body_hash 对得上才算这一版的 */
 export interface TestReadRecord {
   kind: "viewer_test_read";
+  /** 缺省 = 旧版观众试读（viewer） */
+  role?: TestReadRole;
+  /** 自报的模型名，只作声明 */
+  model?: string;
   version: number;
   status: "ok" | "failed" | "unsupported";
   body_hash: string;
   notes: string;
   at: string;
+}
+
+export interface TestReadsSummary {
+  roles: Partial<Record<TestReadRole, { status: TestReadRecord["status"]; version: number; current: boolean; done: boolean; at: string; model?: string; notes: string }>>;
+  /** 读的是现在这版正文且 ok 的角色 */
+  done: TestReadRole[];
+  versions: number[];
+}
+
+/** 多路自检汇总（Codex #12）：按角色取最新一条；只有读的是当前正文且 ok 才算该角色完成 */
+export function summarizeTestReads(reads: readonly TestReadRecord[] | undefined, currentBodyHash: string): TestReadsSummary {
+  const roles: TestReadsSummary["roles"] = {};
+  for (const r of reads ?? []) {
+    const role = r.role ?? "viewer";
+    const prev = roles[role];
+    if (prev && prev.at > r.at) continue;
+    const current = r.body_hash === currentBodyHash;
+    roles[role] = { status: r.status, version: r.version, current, done: current && r.status === "ok", at: r.at, notes: r.notes, ...(r.model ? { model: r.model } : {}) };
+  }
+  const done = TEST_READ_ROLES.filter((k) => roles[k]?.done);
+  return { roles, done, versions: [...new Set((reads ?? []).map((r) => r.version))] };
 }
 
 /** 创始人选定的立意（第 3 步）。主线另记进选题的 founderAngle，存盘入口守卫认的是那一条 */
@@ -50,8 +94,14 @@ export interface DraftAngle {
   exemplars_at?: string;
   /** 开写时的「写法」版本（§15.5） */
   method?: MethodPin;
-  /** 先磨开头的进度；新流程的立意（有 method）没选开头前不收第一版全文 */
+  /** 旧流程的开头三选一（已退役，只读） */
   opening_pick?: OpeningPick;
+  /** v2：自由体裁标签、内容支柱、目标、参考的爆款与记忆条目（都只是记录，不锁） */
+  genre?: string;
+  pillar?: string;
+  goal?: string;
+  benchmark_ids?: string[];
+  memory_refs?: string[];
   at: string;
 }
 
@@ -72,7 +122,7 @@ export interface DraftPathRecord {
   feedback?: DraftFeedbackRecord[];
   /** 最近一次 prepare_final 出清单的时间：稿件随之更新，工作台面板据此重读清单 */
   checklistAt?: string;
-  /** 比稿（试行，spec 2026-11-06）：Gemini 按同一份锁住的依据写的那版与创始人的盲选结果 */
+  /** 旧比稿记录（已退役，只读历史） */
   rivals?: RivalRecord[];
 }
 
@@ -89,6 +139,9 @@ export interface DraftFinalRecord {
 }
 
 export const DRAFT_PLATFORM = "douyin";
+export const DRAFT_PLATFORMS = ["douyin", "wechat_mp", "xiaohongshu", "bilibili", "wechat_video", "x", "youtube"] as const;
+/** 图文平台：不查口播停顿 / 镜头标注 */
+export const TEXT_PLATFORMS: ReadonlySet<string> = new Set(["wechat_mp", "x"]);
 
 /** 版本号 = 已存版本数；乐观并发用它比对 base_version */
 export function currentVersion(c: { versions?: unknown[] }): number { return c.versions?.length ?? 0; }
@@ -99,40 +152,31 @@ export function workbenchUrl(contentId: string): string {
 
 export interface DraftState {
   id: string; status: string; needsAngle: boolean; hasBody: boolean;
-  /** 新流程立意、还没选定开头 */
-  needsOpening?: boolean;
-  /** 这一轮候选已记下、等创始人选 / 两轮都没中该回立意 */
-  opening?: "waiting" | "exhausted";
-  /** 这篇已附过观众试读（任何状态）或旧的 Codex 审稿：之后按创始人意见改不再催 */
+  /** 这一版已附过任一路自检（任何状态）或旧的 Codex 审稿：之后按创始人意见改不再催 */
   reviewed: boolean;
   checklistCurrent: boolean;
+  /** 派生公众号稿走整包审批，不走工作台普通「定了」 */
+  isDerived?: boolean;
 }
 
 /**
- * 回执里的 next_action 随稿件状态走（验收 10-04：附完审稿还在提示去审）。
- * 试读失败 / 不支持也算「附过了」（如实附上原因，不反复催），但不算「已审」——统计和工作台另按 status 区分。
+ * 回执里的 next_action 随稿件状态走。自检失败 / 不支持也算「附过了」（如实附上原因，不反复催），
+ * 但不算「已审」——工作台另按 status 区分。
  */
 export function draftNextNote(s: DraftState): string {
   if (s.status === "draft_ready" && !s.checklistCurrent) return "稿在「等你认稿」但出处清单缺失或已过期（正文改过）：调 prepare_final 重新出清单";
-  if (s.status === "draft_ready") return `稿在「等你认稿」：把工作台链接 ${workbenchUrl(s.id)} 给创始人，请他看清单后点「定了」`;
-  if (s.needsAngle) return "按 write-script 技能走：衍生 → 调研（verify_quote）→ 立意（exemplars 预览范文 → angle）→ 先磨开头（opening）→ 写（save）";
-  if (!s.hasBody && s.needsOpening && s.opening === "exhausted") return "连着两轮开头都没选中：回到立意重选（第 3 步重出立意卡，创始人选了再 angle），不要再出开头候选";
-  if (!s.hasBody && s.needsOpening && s.opening === "waiting") return "这一轮候选开头已经记下（progress.opening_pick.candidates）：原样编号列给创始人，等他选；他选了（或改了一句）用 opening{opening, founder_words} 记，不要重出候选";
-  if (!s.hasBody && s.needsOpening) return "等创始人选开头：给 3 个不同写法的前 15 秒，用 opening{candidates} 记下；他选了（或改了一句）用 opening{opening, founder_words} 记，之后才写全文";
-  if (!s.hasBody) return "按选定的立意、开头和论证链写全文，再 save";
-  if (!s.reviewed) return "这篇还没附观众试读：按技能第 5 步起一个只拿正文的小林试读，用 save{同一版正文, test_read} 附上（失败 / 不支持也如实附上）";
-  return "按创始人意见改、只改他说的地方；他说「定了」就调 prepare_final";
-}
-
-/** 新流程的立意（锁了写法版本）还没选定开头：第一版全文先不收。旧立意（没有 method）不受这条管 */
-export function openingState(angle: DraftAngle | undefined): "waiting" | "exhausted" | undefined {
-  const p = angle?.opening_pick;
-  if (!p || p.chosen) return undefined;
-  return p.exhausted ? "exhausted" : "waiting";
-}
-
-export function needsOpening(angle: DraftAngle | undefined): boolean {
-  return Boolean(angle?.method) && !angle?.opening_pick?.chosen;
+  if (s.status === "draft_ready") {
+    const reviewHint = s.reviewed ? "" : "（注意：当前版本还没有跑通的独立对抗自检，建议补自检后再定）";
+    return s.isDerived
+      ? `派生公众号稿在「等你认稿」${reviewHint}：把工作台链接 ${workbenchUrl(s.id)} 给创始人，走公众号整包审批（不走普通定稿按钮）`
+      : `稿在「等你认稿」${reviewHint}：把工作台链接 ${workbenchUrl(s.id)} 给创始人，请他看清单、勾记忆条目后点「定了」`;
+  }
+  if (s.needsAngle) return "按 write-script 技能走：读 memory / feedback_stream / dossier，按需 autocrew_benchmark get 精读爆款 → 调研（verify_quote）→ 出观点卡（含开头 15 秒）让创始人选 → angle 记下 → 写（save）";
+  if (!s.hasBody) return "按选定的观点卡（开头 + 推进骨架）写全文，再 save";
+  if (!s.reviewed) return "交稿前做独立对抗自检：并行起逻辑读者、老板观众读者、口吻读者（隔离上下文，只给正文），用 save{同一版正文, test_read:[{role,status,notes,model?}]} 附上（失败 / 不支持也如实附上）";
+  return s.isDerived
+    ? "按创始人意见改、只改他说的地方；他说定稿后调 prepare_final（派生公众号走整包审批）"
+    : "按创始人意见改、只改他说的地方；他说「定了」就调 prepare_final（可带 memory_diff 提案）";
 }
 
 /** 观众试读绑定的正文指纹 */

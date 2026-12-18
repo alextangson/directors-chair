@@ -26,12 +26,12 @@ const clip = (s: string, n: number): string => (Array.from(s).length > n ? `${Ar
 
 /** 下一步建议：按阶段给一句能照做的话（不替人做决定） */
 const NEXT: Partial<Record<ContentStatus, string>> = {
-  topic_saved: "用 autocrew_workflow prepare 开始准备材料",
-  drafting: "领写作包（autocrew_writer pack）后写稿并 submit",
-  needs_evidence: "补证据（autocrew_writer find_evidence）或改掉没来源的数字后重交",
-  draft_ready: "审稿（autocrew_review_desk pack → submit）",
-  reviewing: "交审稿意见（autocrew_review_desk submit）",
-  revision: "按审稿意见改稿后重交（autocrew_writer submit）",
+  topic_saved: "用 autocrew_draft start{content_id} 接手开写",
+  drafting: "按 write-script 技能用 autocrew_draft 写：观点卡 angle → save",
+  needs_evidence: "补证据（autocrew_draft verify_quote）或改掉没来源的数字，再 autocrew_draft save",
+  draft_ready: "等创始人在工作台看出处清单后点「定了」（autocrew_draft prepare_final 已出清单）",
+  reviewing: "按意见用 autocrew_draft save 改稿",
+  revision: "按意见用 autocrew_draft save 改稿，再 prepare_final",
   approved: "进入下一阶段（封面 / 剪辑 / 发布前检查）",
   editing: "等剪辑完成并登记成片",
   cover_pending: "定封面",

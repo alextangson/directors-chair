@@ -67,12 +67,11 @@ npx autocrew host codex --dir ~/work/autocrew-edit --role editor       # 剪辑�
 
 ## 3. 一轮长什么样
 
-**写稿**：`autocrew_desk inbox writer` → `claim` → `autocrew_workflow prepare`
-→ `autocrew_scout prepare/pack` → 宿主查资料、交研究视角、综合与候选 → 创作者选角
-→ `select_angle` → `autocrew_writer pack` / `pack_status` → 宿主写 → `submit review=host`
-→ `autocrew_review_desk pack/submit` → `submit_status` 核对 → `release`。
+**写稿**：走 `autocrew_draft`（照 `write-script` 技能）：`start` → 宿主自己调研并 `verify_quote` 核引文
+→ 创始人选立意与体裁 `angle` → `save`（带 `base_version`）→ 按意见改 → `prepare_final`，
+把工作台链接给创始人点「定了」。对标爆款查 `autocrew_benchmark`。旧链 workflow / scout / writer / review_desk / playbook 已对宿主退役，硬调回 `tool_retired`。
 
-普通 MCP 全程不需要 engine 配置。宿主可自行搜索后用 scout read_page 直接抓网址；scout search 与图像、视频生成仍用独立服务额度。后台模型仅用于明确选择的 engine 或无人值守任务。单宿主审稿标记 host_self_review，不能当成独立评审或作者认可。
+普通 MCP 全程不需要 engine 配置；图像、视频生成仍用独立服务额度。
 
 **封面**：读本期定稿/SRT（有匹配 AutoCrew 记录则读取）→ Codex 内置生图，使用订阅额度、目标 Image 2.5 → 3:4 三案 → 从同母本编辑延展 4:3 → 审核与本地交付。独立流程逐版审核，整片 `paired_draft` 两张一起审核。订阅路线不要求现金预算；只有明确选择另计费 API 才核对价格/费用上限并使用 AutoCrew 生成动作。入库按真实能力另行登记，需要写入案卷才 claim/release；未入库不得声称已在案卷中。
 

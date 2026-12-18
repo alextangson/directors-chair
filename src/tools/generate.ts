@@ -6,7 +6,7 @@ import { inheritCreativeTask } from "../modules/writing/creative-task.js";
  * 引擎未配置的中文可执行提示必须原文透传，让用户知道如何修复。
  */
 import { firstDraftRequestRefusal, inspectWritingReadiness, newDraftGate, writingContinueParams, writingReadinessFailure } from "./writing-readiness.js";
-import { founderDirectionFor, newDraftAngleRefusal } from "../modules/research/angle-gate.js";
+import { founderDirectionFor, meetingNext, newDraftAngleRefusal } from "../modules/research/angle-gate.js";
 import { getDataDir } from "../storage/local-store.js";
 import { Type } from "@sinclair/typebox";
 import { generateScript } from "../modules/writing/generate-script.js";
@@ -30,7 +30,7 @@ export const generateSchema = Type.Object({
         "Target platform (required for action=script). Valid values: douyin | xiaohongshu | wechat_mp | wechat_video | bilibili.",
     }),
   ),
-  execution: Type.Optional(Type.Literal("engine", { description: "仅用户明确选择后台模型代写时传 engine；普通请求用 workflow prepare 后由宿主 writer 写" })),
+  execution: Type.Optional(Type.Literal("engine", { description: "仅用户明确选择后台模型代写时传 engine；普通请求由宿主走 autocrew_draft 写" })),
   research_mode: Type.Optional(Type.Unsafe<"auto" | "provided">({ type: "string", enum: ["auto", "provided"] })),
   research: Type.Optional(
     Type.String({ description: "Optional research material to inject into the prompt." }),
@@ -44,7 +44,7 @@ export const generateSchema = Type.Object({
   topic_id: Type.Optional(
     Type.String({
       description:
-        "MCP 必填：已准备的选题 id。没有研究和立意时先 workflow prepare，不允许裸写。",
+        "MCP 必填：已准备的选题 id。没有立意时先 autocrew_draft start 建稿定立意，不允许裸写。",
     }),
   ),
 });
@@ -95,21 +95,19 @@ export interface GenerateDeps {
   generateScriptImpl?: (req: ScriptRequest, dataDir?: string) => Promise<GeneratedScript>;
 }
 
-/** A recovery step must preserve the same request, including user-supplied materials. */
+/** A recovery step must preserve the same request, including user-supplied materials. 写稿主线是 autocrew_draft（Harness v2）。 */
 function preparationHandoff(req: ScriptRequest): Record<string, unknown> {
   const continuation = writingContinueParams(req.topicId ?? "", req);
+  const platform = req.platform ? { platform: req.platform } : {};
   if (req.topicId) return {
     continue_params: continuation,
-    next_action: { tool: "autocrew_workflow", params: { ...continuation, action: "prepare" } },
+    next_action: { tool: "autocrew_draft", params: { action: "start", topic_id: req.topicId, ...platform } },
   };
   delete continuation.topic_id;
   return {
     continue_params: continuation,
-    next_action: {
-      tool: "autocrew_topic",
-      params: { action: "create", title: req.topic, description: req.topic, tags: [] },
-    },
-    note: "先建立选题；将返回的 topic.id 填入 topic_id，再携带全部 continue_params 调用 workflow prepare。保留原始方向、要求与已有材料，不重新猜测调研方式。",
+    next_action: { tool: "autocrew_draft", params: { action: "start", inspiration: req.topic, ...platform } },
+    note: "按 write-script 技能用 autocrew_draft start 建稿（灵感即原始题目）；保留原始方向、要求与已有材料，不重新猜测调研方式。",
   };
 }
 
@@ -176,19 +174,20 @@ export async function executeGenerate(
   if (typeof params._host === "string") {
     if (params.execution !== "engine") return {
       ok: false, code: "host_writer_default",
-      error: "默认由当前宿主写作。先用 workflow prepare 准备材料与立意，再走 writer；仅用户明确要后台代写时传 execution=engine。",
+      error: "默认由当前宿主写作：走 autocrew_draft（start → verify_quote → angle → save → prepare_final）；仅用户明确要后台代写时传 execution=engine。",
       ...preparationHandoff(req),
     };
     if (!req.topicId) return {
       ok: false, code: "topic_required",
-      error: "后台代写也需要已准备的 topic_id；先建立选题并调用 workflow prepare，准备完成后保留 execution=engine 继续后台代写。",
+      error: "后台代写也需要已准备的 topic_id；先用 autocrew_draft start 建稿并定立意，再保留 execution=engine 继续后台代写。",
       ...preparationHandoff(req),
       requested_execution: "engine",
     };
     const refused = await newDraftGate(req.topicId, req, getDataDir(dataDir));
-    if (refused) return refused as GenerateResult;
+    // 就绪检查是旧写稿链的状态机，它的下一步指向已退役的工具；读失败那种「先报原始错误」的下一步保留
+    if (refused) return (refused.code === "angle_gate_read_failed" ? refused : { ...refused, next_action: meetingNext(req.topicId) }) as GenerateResult;
     const preparation = await inspectWritingReadiness(req.topicId, req, getDataDir(dataDir));
-    if (!preparation.ready) return writingReadinessFailure(preparation);
+    if (!preparation.ready) return { ...writingReadinessFailure(preparation), next_action: meetingNext(req.topicId) };
     req = inheritCreativeTask(req, preparation.creativeTask);
   }
   // 选题会闸口：generate 每次都开新稿（不改已有稿），选题必须先由创始人定了角度（宿主路径已在上面判过）

@@ -70,7 +70,7 @@ describe("WorkBuddy 接入：连接动作与宿主身份", () => {
   });
   it("权限同 claude-code：不限工具，但采纳硬拒照旧", () => {
     expect(KNOWN_HOSTS).toContain("workbuddy");
-    expect(hostPolicy("workbuddy", "autocrew_writer", { action: "submit" })).toEqual({ ok: true });
+    expect(hostPolicy("workbuddy", "autocrew_draft", { action: "save" })).toEqual({ ok: true });
     expect(hostPolicy("workbuddy", "autocrew_content", { action: "adoption" })).toEqual({ ok: false, error: ADOPTION_HOST_DENIED });
     expect(hostListsTool("workbuddy", "autocrew_desk")).toBe(true);
   });

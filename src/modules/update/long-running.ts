@@ -77,7 +77,7 @@ export const SHORT_CHANNELS: ReadonlySet<string> = new Set([
   "campaign:list", "campaign:get", "campaign:create", "campaign:transition", "campaign:artifact_get", "campaign:set_autonomy",
   "campaign:patch_propose", "campaign:patch_decide",
   "topics:list", "topic:update", "topic:delete", "topic:delete_example", "topic:restore", "topic:rate", "topic:select_angle", "topic:clear_angle", "trash:list",
-  "draft:final_get", "draft:finalize", "script:final_get", "script:finalize",
+  "draft:final_get", "draft:finalize", "draft:apply_memory", "script:final_get", "script:finalize",
   "doctor:inbox", "inbox:list", "inbox:delete", "inbox:settings_get", "inbox:settings_set", "inbox:status",
   "patterns:list", "patterns:update", "patterns:delete",
   "research:status", "research:brief_get", "research:list_assets",
@@ -137,6 +137,8 @@ export const TOOL_DEFAULT_ACTIONS: Readonly<Record<string, string>> = {
 export const SHORT_TOOLS: ReadonlySet<string> = new Set([
   "autocrew_content", "autocrew_desk", "autocrew_status", "autocrew_asset", "autocrew_pipeline", "autocrew_editorial",
   "autocrew_memory", "autocrew_dashboard", "autocrew_pro_status", "autocrew_review_inbox", "autocrew_playbook",
+  // 活爆款库：add / list / get 只读写本机文件
+  "autocrew_benchmark",
 ]);
 
 export function effectiveAction(tool: string, action: unknown): unknown {

@@ -39,7 +39,9 @@ import { PublishDesk } from "./PublishDesk";
 import { CardPanel } from "./CardPanel";
 import { progressKey } from "./card-next";
 import { DraftFinalPanel } from "./DraftFinalPanel";
+import { MemoryReceiptPanel } from "./DraftMemoryList";
 import { FinalizeButton } from "./FinalizeButton";
+import { useDraftFinalState } from "./useDraftFinalState";
 import {
   platformLabel,
   videoStatus,
@@ -279,6 +281,8 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
 
   // Hook 必须在所有提前返回之前无条件调用（加载中 → 加载完 Hook 数不能变）
   const ontology = useOntologyEnabled(Boolean(c && VIDEO_PLATFORMS.has(c.platform)));
+  // 定稿清单 + 记忆勾选：顶栏定稿和正文下定稿区共用一份（按稿件 + 提案隔离）
+  const finalState = useDraftFinalState(props.id, `${c?.status}:${c?.updatedAt}:${(c as { draftPath?: { checklistAt?: string } } | null)?.draftPath?.checklistAt ?? ""}`);
   // 状态在别处变了（吸收 10）：有没保存的改动就让写作台留着，直到保存 / 丢弃；进度卡单独刷新
   const shownWorkspace = useRef<StageWorkspace>("draft");
   const [derivedStage, setDerivedStage] = useState<string | null>(null);
@@ -504,7 +508,8 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
             title={remoteChanged ? "保存你保留的本地版本" : "保存当前标题和正文"}
           >{saving ? "保存中…" : dirty ? "保存修改" : "✓ 已保存"}</button>}
           {topbarFinalize && <FinalizeButton contentId={props.id} savedBody={c.body ?? ""} refreshKey={progressKey(c.status, c.updatedAt)}
-            dirty={dirty || saving} reload={async () => { await load({ quiet: true }); }} />}
+            dirty={dirty || saving} reload={async () => { await load({ quiet: true }); }}
+            expectedProposalHash={finalState.memory.expected_proposal_hash} applyMemoryIds={finalState.memory.apply_memory_ids} onFinalized={finalState.load} />}
         </div>
       </div>
     </div>
@@ -515,6 +520,10 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
   // 写作阶段的主题行、推进下拉都不放——剪辑阶段只能经 Codex 登记离开
   // 历史作品记录：只读页（标题 / 日期 / 存档原稿），不给任何编辑、推进、发布入口
   if (c.source === "imported_history") return <HistoryRecordView content={c} back={props.back} {...(props.backLabel ? { backLabel: props.backLabel } : {})} />;
+
+  const memoryReceiptBanner = finalState.data?.memory_receipt
+    ? <MemoryReceiptPanel contentId={props.id} receipt={finalState.data.memory_receipt} reload={finalState.load} />
+    : null;
 
   if (workspace === "editing" || (workspace === "cover" && isVideo)) {
     return frame(
@@ -527,6 +536,7 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
         </div>
         {stageCard}
         {productionBanner}
+        {memoryReceiptBanner}
         <div className="ed-main-row"><EditingWorkspace content={c} reload={load} /></div>
       </div>
     );
@@ -536,6 +546,7 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
     const legacy = <>
       {stageCard}
       {productionBanner}
+      {memoryReceiptBanner}
       {props.context}
       <div className="ed-main-row">
         {/* 视频稿的封面在剪辑看板里挑 Codex 交的版本（见上），这里只剩公众号稿的封面台 */}
@@ -547,7 +558,7 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
     </>;
     // 本体启用的视频稿到了发布：封面 + 卡 + 各平台表（发布台 spec）；其余照旧
     const body = workspace === "publish" && isVideo
-      ? <VideoPublishSlot fallback={legacy} desk={<PublishDesk content={c} versions={versions} reload={async () => { await load({ quiet: true }); }} stage={derivedStage} stageCard={cardEl(true)} extra={productionBanner} />} />
+      ? <VideoPublishSlot fallback={legacy} desk={<PublishDesk content={c} versions={versions} reload={async () => { await load({ quiet: true }); }} stage={derivedStage} stageCard={cardEl(true)} extra={<>{productionBanner}{memoryReceiptBanner}</>} />} />
       : legacy;
     return frame(
       <div className="editor editor-workspace">
@@ -708,7 +719,7 @@ export function Editor(props: { id: string; back: () => void; backLabel?: string
         </div>
 
         {/* 定稿区（试读 + 出处清单 +「定了」）在正文之后：先读稿、再看反馈、再拍板 */}
-        <DraftFinalPanel contentId={props.id} refreshKey={`${c.status}:${c.updatedAt}:${(c as { draftPath?: { checklistAt?: string } }).draftPath?.checklistAt ?? ""}`} />
+        <DraftFinalPanel contentId={props.id} state={finalState} dirty={dirty || saving} standalone={!topbarFinalize && !(c as { derivedFrom?: unknown }).derivedFrom} />
 
         {/* 配图要宽度,不进窄抽屉——沉到正文下方,默认折叠,不打扰写作。
             成片向导与封面折叠区已搬去各自的工作台（阶段制 spec §2）。 */}

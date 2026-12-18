@@ -156,8 +156,9 @@ describe("IPC_CHANNELS", () => {
   // 2026-10-04 薄路径定稿：draft:final_get / draft:finalize（draft-handlers.ts）
   // 2026-10-15 试跑示例一键删：topic:delete_example（ipc.ts 直连 deleteExampleTopic）
   // 2026-10-25 在 ego lite 里打开平台后台：ego:open_console（ego-open-console.ts）；2026-10-26 顶栏定稿：script:final_get / script:finalize
-  it("has exactly 177 channels", () => {
-    expect(IPC_CHANNELS).toHaveLength(177);
+  // 2026-12-19 写稿 Harness v2：draft:apply_memory（定稿后续跑已授权的记忆条目，draft-handlers.ts）
+  it("has exactly 178 channels", () => {
+    expect(IPC_CHANNELS).toHaveLength(178);
   });
 
   it.each(EXPECTED)("contains %s", (ch) => {
@@ -251,6 +252,7 @@ describe("CHANNEL_ACTIONS — channel→action bindings", () => {
           // 薄路径定稿：desktop/draft-handlers.ts（「定了」只认浏览器会话）
           ch !== "draft:final_get" &&
           ch !== "draft:finalize" &&
+          ch !== "draft:apply_memory" &&
           ch !== "script:final_get" &&
           ch !== "script:finalize" &&
           ch !== "generate:script" &&

@@ -13,6 +13,7 @@ import { EXEMPT_ROLES, extractNumbers, verifyNumbers, type NumberMention } from 
 import { factualSentences } from "../video/handoff/factual-sentences.js";
 import { KEPT_ENTRY_PREFIX } from "../video/handoff/project-evidence.js";
 import { maybeJson, UNPARSABLE } from "../publish/review-gate/plan.js";
+import type { MemoryDiffProposal } from "./memory-proposal.js";
 
 export const FINAL_FILE = "draft-final.json";
 
@@ -42,6 +43,8 @@ export interface FinalChecklist {
   prepared_at: string;
   items: ChecklistItem[];
   review: Record<string, unknown> | null;
+  /** 定稿时顺手记进「我的说话」的提案（只是提案；创始人在工作台勾选才写） */
+  memory_proposal?: MemoryDiffProposal;
 }
 
 interface Span { start: number; end: number; evidence: string[]; kind: CitationKind }

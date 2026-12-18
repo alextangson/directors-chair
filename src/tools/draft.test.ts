@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pickOpening } from "./draft-test-helpers.js";
 import { executeDraft } from "./draft.js";
 import { setQuoteFetch } from "../modules/draft/verify-quote.js";
 import { appendOutcomes } from "../modules/flywheel/outcome-store.js";
@@ -23,7 +22,7 @@ const BODY = "你是不是也觉得用了 AI 以后反而更忙了？我先说�
 const run = (action: string, args: Record<string, unknown> = {}, host = "claude-code") =>
   executeDraft({ action, ...args, _dataDir: dir, _host: host, _session: "s1" });
 
-const ANGLE = { exemplars: [] as unknown[],
+const ANGLE = {
   main_line: "AI 省下的时间会被你自己填满，要管的是日程不是工具",
   for_whom: "天天用 AI 写东西的职场人",
   opening: "你是不是也觉得用了 AI 以后反而更忙了？",
@@ -41,7 +40,6 @@ async function started(): Promise<{ id: string; version: number }> {
 async function angled(): Promise<{ id: string; version: number }> {
   const s = await started();
   expect((await run("angle", { content_id: s.id, base_version: s.version, ...ANGLE })).ok).toBe(true);
-  await pickOpening(run, s.id, s.version);
   return s;
 }
 
@@ -53,33 +51,39 @@ afterEach(async () => { setQuoteFetch(undefined); await fs.rm(dir, { recursive: 
 
 describe("start", () => {
   it("带上创始人亲手改过的抖音稿对照：手改与实拍分开标，别的平台、AI 改写不带", async () => {
-    await recordDiff("c-hand", "founder", "body", "这个方法非常好用而且很棒很棒", "说白了这招就是快", dir, "太营销腔了", "douyin");
-    await recordDiff("c-spoken", "founder", "body", "我们今天来聊一聊这个话题", "直接说，这玩意儿我天天用", dir, SPOKEN_DIFF_NOTE, "douyin");
-    await recordDiff("c-wechat", "founder", "body", "公众号里的长句子写法很书面", "公众号改成的另一种书面写法", dir, undefined, "wechat_mp");
-    await recordDiff("c-ai", "ai", "body", "模型自己写的旧版本很长很长", "模型自审后改的新版本", dir, undefined, "douyin");
+    // B11：只认未删、非示例的现有稿件；先建真实稿件再录 diff
+    const h = await run("start", { inspiration: "手改样本" });
+    const sp = await run("start", { inspiration: "实拍样本" });
+    const wx = await run("start", { inspiration: "公众号样本", platform: "wechat_mp" });
+    const ai = await run("start", { inspiration: "AI 改写样本" });
+    await recordDiff(h.content_id as string, "founder", "body", "这个方法非常好用而且很棒很棒", "说白了这招就是快", dir, "太营销腔了", "douyin");
+    await recordDiff(sp.content_id as string, "founder", "body", "我们今天来聊一聊这个话题", "直接说，这玩意儿我天天用", dir, SPOKEN_DIFF_NOTE, "douyin");
+    await recordDiff(wx.content_id as string, "founder", "body", "公众号里的长句子写法很书面", "公众号改成的另一种书面写法", dir, undefined, "wechat_mp");
+    await recordDiff(ai.content_id as string, "ai", "body", "模型自己写的旧版本很长很长", "模型自审后改的新版本", dir, undefined, "douyin");
     const r = await run("start", { inspiration: "用了 AI 反而更忙" });
-    const edits = (r.context as { founder_edits: { pairs: Array<Record<string, string>>; rule: string; note?: string } }).founder_edits;
-    expect(edits.pairs).toHaveLength(2);
-    const bySource = Object.fromEntries(edits.pairs.map((p) => [p.source, p]));
+    // v2：对照随 feedback_stream 返回（同平台），不再单列 context.founder_edits
+    const stream = r.feedback_stream as { recent_contrast_pairs: Array<Record<string, string>>; note: string; warnings: string[] };
+    expect(stream.recent_contrast_pairs).toHaveLength(2);
+    const bySource = Object.fromEntries(stream.recent_contrast_pairs.map((p) => [p.source, p]));
     expect(bySource.hand_edit).toMatchObject({ note: "太营销腔了" });
     expect(bySource.hand_edit.after).toContain("说白了");
     expect(bySource.spoken.after).toContain("天天用");
     expect(bySource.spoken.note).toBeUndefined();
-    expect(edits.rule).toContain("不是规则");
-    expect(edits.note).toBeUndefined();
+    expect(stream.note).toContain("spoken");
+    expect(stream.warnings).toEqual([]);
   });
 
   it("边界：没有改稿记录 → 空对照并说明；记录读不出来 → 照常开写，原始错误给出去", async () => {
     const empty = await run("start", { inspiration: "用了 AI 反而更忙" });
-    expect((empty.context as { founder_edits: unknown }).founder_edits).toMatchObject({ pairs: [], note: expect.stringContaining("还没有") });
+    expect(empty.feedback_stream).toMatchObject({ items: [], recent_contrast_pairs: [], warnings: [] });
     await fs.rm(path.join(dir, "learnings"), { recursive: true, force: true });
     await fs.writeFile(path.join(dir, "learnings"), "not a dir");
     const broken = await run("start", { inspiration: "另一个灵感" });
     expect(broken.ok).toBe(true);
-    expect((broken.context as { founder_edits: unknown }).founder_edits).toMatchObject({ pairs: [], error: expect.stringContaining("改稿对照读取失败") });
+    expect(broken.feedback_stream).toMatchObject({ recent_contrast_pairs: [], warnings: [expect.stringContaining("改稿对照读取失败")] });
   });
 
-  it("一句灵感建选题和抖音稿（写稿中），返回三份上下文、一手材料与版本号", async () => {
+  it("一句灵感建选题和抖音稿（写稿中），返回活资产、一手材料与版本号", async () => {
     await appendOutcomes([
       { contentId: null, platform: "douyin", platformTitle: "爆款A", publishedAt: new Date(Date.now() - 5 * 86_400_000).toISOString(), metricDate: "2026-10-03", metrics: { views: 90000, completion5s: 40 }, source: "auto", recordedAt: new Date().toISOString(), needsReview: false, reviewReasons: [] },
       { contentId: null, platform: "douyin", platformTitle: "老作品", publishedAt: new Date(Date.now() - 200 * 86_400_000).toISOString(), metricDate: "2026-10-03", metrics: { views: 999999 }, source: "auto", recordedAt: new Date().toISOString(), needsReview: false, reviewReasons: [] },
@@ -88,16 +92,16 @@ describe("start", () => {
     const r = await run("start", { inspiration: "用了 AI 反而更忙" });
     const content = await getContent(r.content_id as string, dir);
     expect(content).toMatchObject({ platform: "douyin", status: "drafting", body: "" });
-    const ctx = r.context as Record<string, Record<string, unknown>>;
-    expect(ctx.hits.sample_size).toBe(2);
-    expect((ctx.hits.by_views as Array<{ title: string }>).map((h) => h.title)).toEqual(["爆款A", "只有播放"]);
-    expect((ctx.hits.by_completion5s as unknown[]).length).toBe(1);
-    expect(ctx.firsthand.founder_words).toBe("用了 AI 反而更忙");
+    // v2：旧的 hits 前 10 换成《账号成绩单》（口径见 account-dossier.test）；其余活资产都在
+    expect(r).toMatchObject({ memory: expect.any(Object), feedback_stream: expect.any(Object), dossier: { cutoff: expect.any(String) }, benchmarks_index: { items: [] }, series: [] });
+    expect((r.firsthand as Record<string, unknown>).founder_words).toBe("用了 AI 反而更忙");
     expect(r.progress).toMatchObject({ needs_angle: true, version: 1 });
   });
 
-  it("边界：平台不是 douyin → 拒绝并指向旧流程", async () => {
-    expect(await run("start", { inspiration: "x", platform: "wechat_mp" })).toMatchObject({ ok: false, code: "platform_not_supported", next_action: { tool: "autocrew_workflow" } });
+  it("多平台：wechat_mp 照建；不认识的平台 → 拒", async () => {
+    const r = await run("start", { inspiration: "x", platform: "wechat_mp" });
+    expect(r).toMatchObject({ ok: true, platform: "wechat_mp" });
+    expect(await run("start", { inspiration: "x", platform: "tiktok" })).toMatchObject({ ok: false, code: "platform_not_supported" });
   });
 
   it("边界：会话中断后 start{content_id} 返回当前进度", async () => {
@@ -120,7 +124,6 @@ describe("start", () => {
     const bare = await saveContent({ title: "只有选题", body: "", platform: "douyin", topicId: topic.id, status: "topic_saved", tags: [], _provenance: HUMAN_WRITE }, dir);
     expect((await run("start", { content_id: bare.id })).progress).toMatchObject({ status: "drafting", needs_angle: true });
     await run("angle", { content_id: bare.id, base_version: 1, ...ANGLE });
-    await pickOpening(run, bare.id, 1);
     expect((await run("save", { content_id: bare.id, base_version: 1, body: BODY })).ok).toBe(true);
     expect(await run("prepare_final", { content_id: bare.id, base_version: 2, citations: [] })).toMatchObject({ ok: true, status: "draft_ready" });
   });
@@ -175,8 +178,10 @@ describe("angle", () => {
   it("chain 被序列化成字符串也能用；行数不对、缺原话都拒", async () => {
     const { id } = await started();
     expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, chain: JSON.stringify(ANGLE.chain) })).toMatchObject({ ok: true });
-    await pickOpening(run, id, 1);
-    expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, chain: ["一", "二"] })).toMatchObject({ ok: false, code: "bad_param" });
+    // v2：chain 放宽到 1–16 行；空数组和 17 行才拒
+    expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, chain: ["一", "二"] })).toMatchObject({ ok: true });
+    expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, chain: [] })).toMatchObject({ ok: false, code: "bad_param" });
+    expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, chain: Array.from({ length: 17 }, (_, i) => `第${i}行`) })).toMatchObject({ ok: false, code: "bad_param" });
     expect(await run("angle", { content_id: id, base_version: 1, ...ANGLE, founder_words: "" })).toMatchObject({ ok: false, code: "bad_param" });
   });
 });
@@ -265,7 +270,6 @@ describe("验收 10-04 跟进", () => {
     const id = r.content_id as string;
     expect(r.workbench_url).toEqual(LINK(id));
     expect((await run("angle", { content_id: id, base_version: 1, ...ANGLE })).workbench_url).toEqual(LINK(id));
-    await pickOpening(run, id, 1);
     expect((await run("save", { content_id: id, base_version: 1, body: BODY })).workbench_url).toEqual(LINK(id));
     expect((await run("save", { content_id: id, base_version: 2, body: BODY, review_notes: "codex 超时" })).workbench_url).toEqual(LINK(id));
   });
@@ -276,7 +280,7 @@ describe("验收 10-04 跟进", () => {
     const r = await run("start", { topic_id: topic.id, inspiration: "AI 时代普通人怎么学" });
     expect(r).toMatchObject({ ok: true, topic_id: topic.id });
     expect((await getContent(r.content_id as string, dir))!.topicId).toBe(topic.id);
-    const fh = (r.context as { firsthand: { founder_words: string; founder_said: Array<{ text: string }> } }).firsthand;
+    const fh = (r as unknown as { firsthand: { founder_words: string; founder_said: Array<{ text: string }> } }).firsthand;
     expect(fh.founder_words).toBe("AI 时代普通人怎么学");
     expect(fh.founder_said.map((x) => x.text)).toEqual(expect.arrayContaining([topic.description, "讲我那条克隆声音的视频"]));
   });
@@ -290,7 +294,7 @@ describe("验收 10-04 跟进", () => {
     await saveContent({ title: "同题旧稿", body: "旧正文".repeat(40), platform: "douyin", topicId: topic.id, status: "draft_ready", tags: [], _provenance: HUMAN_WRITE }, dir);
     const other = await saveTopic({ title: "别的题", description: "别的题", tags: [] }, dir);
     await saveContent({ title: "别的稿", body: "别的正文".repeat(40), platform: "douyin", topicId: other.id, status: "draft_ready", tags: [], _provenance: HUMAN_WRITE }, dir);
-    const titles = ((await run("start", { topic_id: topic.id })).context as { series: Array<{ title: string }> }).series.map((s) => s.title);
+    const titles = ((await run("start", { topic_id: topic.id })) as unknown as { series: Array<{ title: string }> }).series.map((s) => s.title);
     expect(titles).toContain("别的稿");
     expect(titles).not.toContain("同题旧稿");
   });
@@ -302,12 +306,17 @@ describe("验收 10-04 跟进", () => {
     expect(note(s)).toContain("verify_quote");
     expect(note(s)).not.toContain("read / cite");
     await run("angle", { content_id: id, base_version: 1, ...ANGLE });
-    await pickOpening(run, id, 1);
-    expect(note(await run("save", { content_id: id, base_version: 1, body: BODY }))).toContain("观众试读");
-    const reviewed = note(await run("save", { content_id: id, base_version: 2, body: BODY, test_read: { status: "unsupported", notes: "这个宿主没有子代理，也没装 codex" } }));
+    expect(note(await run("save", { content_id: id, base_version: 1, body: BODY }))).toContain("独立对抗自检");
+    // S08：失败 / 不支持不算当前版「已过自检」，只有 ok 的当前版自检才推进到按意见改 / prepare_final
+    const unsupported = note(await run("save", { content_id: id, base_version: 2, body: BODY, test_read: { status: "unsupported", notes: "这个宿主没有子代理，也没装 codex" } }));
+    expect(unsupported).toContain("独立对抗自检");
+    const reviewed = note(await run("save", { content_id: id, base_version: 2, body: BODY, test_read: { role: "logic", status: "ok", notes: "逻辑过关" } }));
     expect(reviewed).toContain("只改他说的地方");
-    expect(reviewed).not.toContain("观众试读");
-    expect(note(await run("save", { content_id: id, base_version: 2, body: `${BODY}改一句。` }))).toContain("prepare_final");
+    expect(reviewed).not.toContain("独立对抗自检");
+    // 正文一改旧自检作废，重新提醒对新版做独立自检
+    const v3Body = `${BODY}改一句。`;
+    expect(note(await run("save", { content_id: id, base_version: 2, body: v3Body }))).toContain("独立对抗自检");
+    expect(note(await run("save", { content_id: id, base_version: 3, body: v3Body, test_read: { role: "logic", status: "ok", notes: "新版过关" } }))).toContain("prepare_final");
     expect(note(await run("start", { content_id: id }))).toContain("只改他说的地方");
     await run("prepare_final", { content_id: id, base_version: 3, citations: [] });
     expect(note(await run("start", { content_id: id }))).toMatch(/等你认稿.*\/#\/editor\//);
@@ -315,7 +324,7 @@ describe("验收 10-04 跟进", () => {
 });
 
 describe("Codex 审 main...HEAD（10-04 跟进）回归", () => {
-  const said = (r: Record<string, unknown>) => (r.context as { firsthand: { founder_words: unknown; founder_said: Array<{ text: string }> } }).firsthand;
+  const said = (r: Record<string, unknown>) => (r as unknown as { firsthand: { founder_words: unknown; founder_said: Array<{ text: string }> } }).firsthand;
 
   it("P1 选题描述是搜索摘要 / 模型摘要时不算创始人原话，也不顶 founder_words", async () => {
     const topic = await saveTopic({ title: "雷达题", description: "我上周亲自去了发布会现场（模型写的摘要）", tags: [], source: "radar:36氪" }, dir);

@@ -7,12 +7,13 @@
  * 没清单 / 清单是旧稿的就照定，并在 draftFinal 上记下来——交接出处门照旧把关，这里不替它放行。
  */
 import { draftHash } from "../../storage/draft-hash.js";
-import { contentTransaction, getContent, getDataDir, LOCAL_HOST, transitionStatus, withHandoff, type Content, type ContentStatus, type ContentUpdates } from "../../storage/local-store.js";
+import { getContent, getDataDir, LOCAL_HOST, transitionStatus, withHandoff, type Content, type ContentStatus, type ContentUpdates } from "../../storage/local-store.js";
 import { bodyHash, readProductionDoc, scriptApprovalFor } from "../../storage/production-store.js";
 import { isVideoPlatform } from "../../storage/stage-guard.js";
 import { saveCoverage, type CitationCoverage } from "../video/handoff/project-evidence.js";
 import { loadChecklist, type FinalChecklist } from "./draft-final.js";
 import { citationsFor, withKeptEntries } from "./draft-finalize.js";
+import { applyAfterFinalize, freezeBeforeFinalize, memoryPrecheck, resumeAlreadyFinalized, type MemoryInput } from "./memory-finalize.js";
 
 type R = Record<string, unknown>;
 const fail = (code: string, error: string): R => ({ ok: false, code, error });
@@ -29,23 +30,6 @@ async function checklistOf(c: Content, dataDir?: string): Promise<{ list: FinalC
   return { list, current: Boolean(list && list.draft_hash === draftHash(c)) };
 }
 
-/** 清单对得上：没出处的全记成未核验进台账，连同已核验的引文写 citations.json（交接出处门要的那份） */
-async function recordCoverage(c: Content, list: FinalChecklist, dataDir?: string): Promise<string | null> {
-  const kept = list.items.filter((i) => i.status === "unsourced");
-  const merged = await contentTransaction(c.id, dataDir, async (tx) => {
-    const cur = await tx.read();
-    if (!cur) return null;
-    const { entries, keptIds } = withKeptEntries(cur, kept);
-    const updated = await tx.write({ evidenceLedger: { ...(cur.evidenceLedger ?? { lookups: [], budget: { max: 0, used: 0 } }), entries } });
-    return updated ? { updated, entries, keptIds } : null;
-  });
-  if (!merged) return `稿件不存在：${c.id}`;
-  const { updated, entries, keptIds } = merged;
-  const coverage: CitationCoverage = { draft_hash: draftHash(updated), citations: citationsFor(updated.body, list.items, entries, keptIds), reviewed_by: "founder-workbench", reviewed_at: new Date().toISOString() };
-  try { await saveCoverage(updated, coverage, getDataDir(dataDir)); return null; }
-  catch (err) { return `出处映射没写进去：${err instanceof Error ? err.message : String(err)}`; }
-}
-
 /** 和状态同一次落盘的补丁：清掉写手认领（记账）、薄路径盖 draftFinal */
 function finalizePatch(c: Content, check: { list: FinalChecklist | null; current: boolean }, at: string) {
   return (cur: Content): ContentUpdates => {
@@ -58,7 +42,7 @@ function finalizePatch(c: Content, check: { list: FinalChecklist | null; current
     if (c.draftPath) {
       const kept = check.current ? check.list!.items.filter((i) => i.status === "unsourced").map((i) => i.id) : [];
       out.draftFinal = {
-        draftHash: draftHash(c), finalizedAt: at, source: "founder-workbench", kept,
+        draftHash: draftHash(cur), finalizedAt: at, source: "founder-workbench", kept,
         ...(check.current ? {} : { checklist: check.list ? "stale" as const : "none" as const }),
         ...(cur.draftPath?.angle?.playbook ? { playbook: cur.draftPath.angle.playbook } : {}),
       };
@@ -67,26 +51,61 @@ function finalizePatch(c: Content, check: { list: FinalChecklist | null; current
   };
 }
 
-export async function finalizeScript(contentId: string, input: { expectedBodyHash: string }, dataDir?: string): Promise<R> {
+const STALE = "刚才稿子或清单变过了：刷新看一眼再定";
+
+export async function finalizeScript(contentId: string, input: { expectedBodyHash: string } & MemoryInput, dataDir?: string): Promise<R> {
   const c = await getContent(contentId, dataDir);
   if (!c) return fail("not_found", `稿件不存在：${contentId}`);
   if (!inScope(c)) return fail("not_video", "这篇不是视频口播稿，按原来的流程走");
   const doc = await readProductionDoc(c.id, dataDir);
-  if (doc && scriptApprovalFor(doc, c.body) && !WRITING_PHASE.has(c.status)) return { ok: true, already: true, status: c.status };
+  if (doc && scriptApprovalFor(doc, c.body) && !WRITING_PHASE.has(c.status)) {
+    if (!c.draftPath) return { ok: true, already: true, status: c.status };
+    const res = await resumeAlreadyFinalized(c.id, input, dataDir);
+    const err = res.error as { code?: string; message?: string } | undefined;
+    if (err?.code === "authorized_set_mismatch" || err?.code === "not_authorized" || err?.code === "proposal_mismatch") {
+      return fail(err.code, err.message ?? "重复定稿不能更改已冻结的记忆授权");
+    }
+    return { ok: true, already: true, status: c.status, memory_result: res };
+  }
   if (!WRITING_PHASE.has(c.status)) return fail("wrong_status", "这篇已经过了写稿段：要重新定，先在「更多」里撤回定稿");
   if (!input.expectedBodyHash || input.expectedBodyHash !== bodyHash(c.body)) return fail("body_changed", "页面上的稿和存着的不一样（别处刚改过）：刷新看一眼再定");
   const check = await checklistOf(c, dataDir);
-  if (check.list && check.current) {
-    const err = await recordCoverage(c, check.list, dataDir);
-    if (err) return fail("citations_invalid", err);
-  }
+  const pre = memoryPrecheck(c, check.list, input);
+  if (pre) return pre;
+  const at = new Date().toISOString();
+  // B03/B04：锁内重核清单 + 合并台账 + 写 citations.json + 冻结记忆授权 + 推状态，完全消除旧请求覆写新版 citations.json
   const moved = await transitionStatus(c.id, "approved", {
-    // 标题也绑上：draftFinal 盖的 draftHash 含标题，中途改了标题就别落一份立刻过期的定稿（Codex 审 P2）
-    force: true, expectedStatus: c.status, expectedBodyHash: input.expectedBodyHash, expectedDraft: { title: c.title, body: c.body, platform: c.platform },
-    decidedBy: "founder", host: LOCAL_HOST, patch: finalizePatch(c, check, new Date().toISOString()),
+    force: true, trustedApproval: "workbench_finalize", expectedStatus: c.status, expectedBodyHash: input.expectedBodyHash, expectedDraft: { title: c.title, body: c.body, platform: c.platform },
+    decidedBy: "founder", host: LOCAL_HOST,
+    beforeCommit: async (cur) => {
+      let nextLedger: Content["evidenceLedger"] | undefined;
+      if (check.list && check.current) {
+        const again = await loadChecklist(c.id, dataDir);
+        if (again?.draft_hash !== check.list.draft_hash || again.prepared_at !== check.list.prepared_at) {
+          return { ok: false, code: "stale_checklist", error: STALE };
+        }
+        const preAgain = memoryPrecheck(cur, again, input);
+        if (preAgain) return { ok: false, code: String(preAgain.code ?? "proposal_mismatch"), error: String(preAgain.error ?? "记忆提案校验失败") };
+        const kept = again.items.filter((i) => i.status === "unsourced");
+        const { entries, keptIds } = withKeptEntries(cur, kept);
+        nextLedger = { ...(cur.evidenceLedger ?? { lookups: [], budget: { max: 0, used: 0 } }), entries };
+        const simulated = { ...cur, evidenceLedger: nextLedger } as Content;
+        const coverage: CitationCoverage = { draft_hash: draftHash(simulated), citations: citationsFor(cur.body, again.items, entries, keptIds), reviewed_by: "founder-workbench", reviewed_at: at };
+        try { await saveCoverage(simulated, coverage, getDataDir(dataDir)); }
+        catch (err) { return { ok: false, code: "citations_invalid", error: `出处映射没写进去：${err instanceof Error ? err.message : String(err)}` }; }
+        const frozen = await freezeBeforeFinalize(cur, again, input, dataDir, at);
+        if (frozen) return { ok: false, code: String(frozen.code ?? "memory_freeze_failed"), error: String(frozen.error ?? "记忆授权冻结失败") };
+      } else if (c.draftPath) {
+        const again = await loadChecklist(c.id, dataDir);
+        const frozen = await freezeBeforeFinalize(cur, again, input, dataDir, at);
+        if (frozen) return { ok: false, code: String(frozen.code ?? "memory_freeze_failed"), error: String(frozen.error ?? "记忆授权冻结失败") };
+      }
+      return { ok: true, ...(nextLedger ? { patch: { evidenceLedger: nextLedger } } : {}) };
+    },
+    patch: finalizePatch(c, check, at),
   }, dataDir);
-  if (!moved.ok) return fail("transition_failed", moved.error ?? "没能定稿");
-  return { ok: true, status: "approved" };
+  if (!moved.ok) return fail(moved.code ?? "transition_failed", moved.error ?? "没能定稿");
+  return { ok: true, status: "approved", ...(c.draftPath ? { memory_result: await applyAfterFinalize(c.id, input, dataDir) } : {}) };
 }
 
 /** 顶栏读的那一份：在不在范围、认稿时刻、薄路径还剩几处没核出处 */

@@ -45,15 +45,14 @@ async function derive(params: Result, dataDir: string): Promise<Result> {
   const r = await deriveSibling(sourceId, "wechat_article", dataDir);
   if (!r.ok) return { ok: false, code: r.code, error: r.error };
   const a = r.content;
-  const pack = a.topicId
-    ? { tool: "autocrew_writer", params: { action: "pack", topic_id: a.topicId, platform: "wechat_mp", content_id: a.id } }
-    : null;
+  // 写稿统一走 autocrew_draft：start 接手时继承源视频底稿与台账（Harness v2 §5）
+  const pack = { tool: "autocrew_draft", params: { action: "start", content_id: a.id } };
   // 已有的那条是按旧成片做的：不另建，指路 rebind（草稿留着、按逐句对比重审）
   const stale = r.created ? null : await staleReason(a, dataDir);
   if (stale) return { ok: true, created: false, content_id: a.id, title: a.title, platform: a.platform, stale, next_action: { tool: "autocrew_content", params: { action: "wechat_article", content_id: a.id, article: { op: "rebind" } } } };
   return {
     ok: true, created: r.created, content_id: a.id, title: a.title, platform: a.platform,
-    ...(pack ? { next_action: pack } : { warning: "源视频没有选题，写作包领不了：请创始人先给源视频挂上选题" }),
+    next_action: pack,
     note: "封面同时开做：按 cover-generator 技能的公众号段派 Codex 出一张居中安全的主图（2.35:1 和 1:1 从它裁），出好后 set_cover 登记",
   };
 }

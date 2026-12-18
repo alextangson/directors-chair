@@ -39,12 +39,12 @@ export interface AngleRefusal {
   [key: string]: unknown;
 }
 
-function meetingNext(topicId?: string): Record<string, unknown> {
+export function meetingNext(topicId?: string): Record<string, unknown> {
   return {
-    skill: "topic-meeting",
-    tool: "autocrew_workflow",
-    params: topicId ? { action: "prepare", topic_id: topicId } : { action: "prepare", inspiration: "<创作者的一句灵感>" },
-    note: "按 topic-meeting 技能开选题会：并行调研出 3–4 张立意卡，让创始人选（select_angle 带 founder_words 原话），再回来开写。不要绕过。",
+    skill: "write-script",
+    tool: "autocrew_draft",
+    params: topicId ? { action: "start", topic_id: topicId } : { action: "start", inspiration: "<创作者的一句灵感>" },
+    note: "按 write-script 技能：start 建稿后出观点卡（含开头）让创始人选，用 angle 带 founder_words 原话记下，再 save 开写。不要绕过。",
   };
 }
 
@@ -133,12 +133,16 @@ export async function aiContentWriteRefusal(contentId: string, dataDir?: string)
 }
 
 /** 记一条创始人自定角度（select_angle 不带 angle_id、带 direction + founder_words） */
-export async function recordFounderAngle(topic: Topic, direction: string, founderWords: string, dataDir?: string): Promise<Topic | null> {
+export async function recordFounderAngle(topic: Topic, direction: string, founderWords: string, dataDir?: string, ownerContentId?: string): Promise<Topic | null> {
   // 只认最新一次决定：自定角度取代之前选的卡
   return updateTopic(topic.id, {
     selectedAngle: undefined,
     topicMeetingRequestedAt: undefined, // 立意定了 = 选题会开完，摘要里记下的「待开」随之清掉
-    founderAngle: { direction: direction.trim(), founderWords: founderWords.trim(), chosenAt: new Date().toISOString(), topicHash: topicHashOf(topic.title, topic.description ?? "") },
+    founderAngle: {
+      direction: direction.trim(), founderWords: founderWords.trim(), chosenAt: new Date().toISOString(),
+      topicHash: topicHashOf(topic.title, topic.description ?? ""),
+      ...(ownerContentId ? { ownerContentId } : {}),
+    },
   }, dataDir);
 }
 

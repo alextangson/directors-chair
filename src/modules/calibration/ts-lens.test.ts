@@ -20,7 +20,7 @@ describe("§七 转发尴尬尺子 TS", () => {
     expect(TS_LENS_HINT).toMatch(/不扣分/);
     const src = await fs.readFile(path.join(process.cwd(), "src/modules/review/audience-review.ts"), "utf-8");
     expect(src).toContain("TS_LENS_HINT");
-    const skill = await fs.readFile(path.join(process.cwd(), "skills/topic-meeting/SKILL.md"), "utf-8");
+    const skill = await fs.readFile(path.join(process.cwd(), "skills/topic-scout/SKILL.md"), "utf-8");
     expect(skill).toMatch(/转发尴尬（只提醒、不扣分）/);
   });
 });

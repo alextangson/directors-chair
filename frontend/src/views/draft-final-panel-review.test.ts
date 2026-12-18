@@ -30,7 +30,9 @@ afterEach(async () => { await act(async () => root.unmount()); el.remove(); });
 describe("定稿面板：审稿记录跨版本", () => {
   it("显示第 4 版的审稿并标「审的是第 4 版，之后又改过」；示意项进折叠组、不出保留勾选", async () => {
     const { DraftFinalPanel } = await import("./DraftFinalPanel");
-    await act(async () => root.render(createElement(DraftFinalPanel, { contentId: "c1", refreshKey: "k" })));
+    const { useDraftFinalState } = await import("./useDraftFinalState");
+    const Harness = (h: { contentId: string; refreshKey: string }) => createElement(DraftFinalPanel, { contentId: h.contentId, state: useDraftFinalState(h.contentId, h.refreshKey) });
+    await act(async () => root.render(createElement(Harness, { contentId: "c1", refreshKey: "k" })));
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
     const text = el.textContent ?? "";
     expect(text).toContain("Codex 审稿");

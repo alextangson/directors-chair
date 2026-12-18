@@ -19,35 +19,30 @@ description: |
 
 没装 Codex 插件就把任务写成一句话给创始人手动贴。派工失败或模型不可用（下线、额度用完）：把原始错误告诉创始人，问要不要换 gpt-6-astra 重派，不自动换模型、不重试。Codex 交回的话是报告不是状态，以工具回执为准。
 
-这条视频的事实只在 AutoCrew 的 content 上。你说出口的每个状态——过审、已交接、剪完、可发布——都要来自本会话里某次工具回执；Codex 的回话、用户转述、你的推断只是线索，拿 `autocrew_content get` 核过才算。稿件处在 `editing` 时归剪辑工位，写作线的工具（`autocrew_writer`、`autocrew_review_desk`、`autocrew_editorial feedback`）不碰它，要改稿先撤回。一个会话只服务一条视频的一个平台（PRD-v4 §4.3：同一上下文连写两个平台会串稿），第二个平台另开会话。模型活全用本会话自己的额度：不选 `execution:"engine"` / `review:"engine"`，不调 `autocrew_generate`。
+这条视频的事实只在 AutoCrew 的 content 上。你说出口的每个状态——过审、已交接、剪完、可发布——都要来自本会话里某次工具回执；Codex 的回话、用户转述、你的推断只是线索，拿 `autocrew_content get` 核过才算。稿件处在 `editing` 时归剪辑工位，写作线的工具（`autocrew_draft`、`autocrew_editorial feedback`）不碰它，要改稿先撤回。一个会话只服务一条视频的一个平台（PRD-v4 §4.3：同一上下文连写两个平台会串稿），第二个平台另开会话。模型活全用本会话自己的额度：不选 `execution:"engine"` / `review:"engine"`，不调 `autocrew_generate`。
 
-会话本身不存状态，压缩或重开后从 `autocrew_content get` 接上（抖音口播：`approved` 且带 `draftFinal` 即创始人已定稿 → 第 3 步；其余用 `autocrew_draft start{content_id}` 回到写稿）：还没稿、或审稿还没 accepted → 第 2 步；`draft_ready` / `approved` 且已 accepted → 第 3 步；`editing` → 第 5 步；`publish_ready` → 第 6 步。
+会话本身不存状态，压缩或重开后从 `autocrew_content get` 接上：`approved` 且带 `draftFinal`（创始人已在工作台点「定了」）→ 第 3 步；还没定稿 → 第 2 步，用 `autocrew_draft start{content_id}` 回到写稿；`editing` → 第 5 步；`publish_ready` → 第 6 步。
 
-令牌以最近一次回执为准：`pack` 发的 `claim_token` 一直带到 `handoff`（交接后认领转给 Codex，这枚作废）；撤回、`video_kit` 的回执会给新的，之后改用新的。
+令牌以最近一次回执为准：回执给了 `claim_token` 就一直带到 `handoff`（交接后认领转给 Codex，这枚作废）；撤回、`video_kit` 的回执会给新的，之后改用新的。
 
 ## 1. 开工
 
 - 从晨报来：晨报已给出 `topic_id` 和标题。裸请求：`autocrew_topic {action:"list"}` 找现成选题，没有再 `create`；用户点名一篇已有稿就按上面接上。
-- 抖音口播新稿：直接按 `write-script` 技能走（`autocrew_draft`，立意在它的第 3 步定），不开选题会，下面第 2 步的写手 / 审稿台流程不适用；它的第 6 步创始人在工作台点「定了」就进第 3 步，出处清单已写好，交接时不用再提交 citations。
-- 其他平台的新稿（这条选题还没有真稿）先开选题会：照 `topic-meeting` 技能并行调研、出 3–4 张立意卡，由创始人用原话定（`select_angle` 带 `founder_words`），定了再进第 2 步。不要替他选，也不要绕过；开写入口回 `needs_founder_angle` 就是会还没开完，回 `angle_gate_read_failed` 就把原始错误告诉用户，停下。
+- 新稿（任何平台）：照 `write-script` 技能走 `autocrew_draft`，立意由创始人在观点卡上定，不另开选题会；还没选题、要先找题就照 `topic-scout`。
 - 平台（只能一个：`xiaohongshu` / `douyin` / `wechat_video` / `bilibili`）和目标口播时长没说就一次问清；其余照对话原话进 `requirements`。
-- 会话标题：选题定下时、`select_angle` 成功后、收稿时标题变了，调桌面工具 `mcp__ccd_session_mgmt__set_session_title{session_id:"self", title}`。这是尽力而为：工具不在（终端 `claude`、Codex、dsh）或用户自己改过标题就跳过，不重试，交付时提一句。
+- 会话标题：选题定下时、`angle` 成功后、定稿时标题变了，调桌面工具 `mcp__ccd_session_mgmt__set_session_title{session_id:"self", title}`。这是尽力而为：工具不在（终端 `claude`、Codex、dsh）或用户自己改过标题就跳过，不重试，交付时提一句。
 
-## 2. 写作线（非抖音口播）
+## 2. 写稿
 
-研究、选角、动笔、自审按 MCP 写作守则 autocrew://writing-guide 走，这里只补差异。下面几处若回执还是旧形状，按 `next_action` 走。
+照 `write-script` 技能走：`autocrew_draft start`（带 `topic_id` 或 `content_id`、`platform`）→ 调研并 `verify_quote` 核事实 → 观点卡由创始人定，`angle` → `save` 正文 → 三个隔离读者自检 → `prepare_final`，把工作台链接给创始人点「定了」。
 
-- `select_angle` 回 `ready_to_write` 时，`next_action` 已带好 `autocrew_writer pack` 参数，直接领包，不再二次 `prepare`。
-- `pack` 回执里的 `project_root` 是后续唯一项目根；读取 `rules_path` 指向的项目 AGENTS.md。调研、文稿通过服务提交，不直接改导出稿和状态。纯图文同样建项目。
-- `pack` 通常当场 `ready`。回 `preparing` 时 `pack_status` 最多查 3 次；还没好就照实说，按回执的 `next_action` 重领，不空等。
-- `pack` 回的 `claim_token` 带进之后对这篇的每一次写，包括 `autocrew_video handoff` 和 `autocrew_pre_publish`。
-- `submit{review:"host"}` 回执里已经带着审稿材料（不只是一个 `review_pack_id`），就直接审完交 `autocrew_review_desk submit`，不再单独领包；没带材料就按 `next_action` 领。
-- 收稿（accepted）后还要改：你自己的判断 → `autocrew_writer submit{revision_of:<当前 draft_hash>, revision_note, attempt:<下一号>, …其余同正常交稿}` 直接修订（`draft_hash` 取最近的审稿回执或 `autocrew_editorial inspect`），不绕 feedback → 重领包那条路；用户明确给了改法 → 先 `autocrew_editorial feedback` 记原话，再按它的 `next_action`。改过的版本要重新审到 accepted。修订周期每稿 ≤3，回 `needs_human` 就停下交给用户。
-- 预算：首稿 ≤25 次 MCP 调用，一轮修订 ≤10 次；多出来的通常是空转轮询。
+- 创始人在工作台点「定了」后，经 `prepare_final` 定稿的稿件已自动生成与当前 `draft_hash` 绑定的 `citations.json` 并进入 `approved`，交接时不必重复提交；若为无定稿清单的旧批准稿，交接前仍按第 4 步用 `autocrew_video citations` 补齐。不要替他定，也不要用聊天里的「可以」冒充定稿。
+- 创始人提修改：把他的原话放进 `save` 的 `feedback`，改完重新自检；正文改了，之前的定稿清单作废，要重新 `prepare_final`。
+- 被拒时读 `error` 和 `next_action` 改正后再调；存盘失败就停下报原始错误。
 
 ## 3. 等 A-roll
 
-稿子 accepted 后（`accepted_with_issues` 先按第 4 步末尾让用户选）把定稿正文给用户去录，这一轮到此为止，请他录完给出 A-roll 的绝对路径。先定稿后录：录完再改稿就得重录。
+创始人定稿后把定稿正文给用户去录，这一轮到此为止，请他录完给出 A-roll 的绝对路径。先定稿后录：录完再改稿就得重录。
 
 有效的 A-roll = 能读的视频文件、有画面也有音轨、≤30 分钟。无声屏录、纯音频、超长的都不收：说清缺什么，继续等，不拿别的文件凑。路径一来就进第 4 步，文件核验由 `handoff` 做（`aroll_invalid` 会带原因）。
 
@@ -70,7 +65,7 @@ CCB_CALLER=claude ask codex <<'EOF'
 EOF
 ```
 
-回 `not_accepted` 且 `review_status` 为 `accepted_with_issues`：把阻断逐条摆给用户，按 `next_action` 用 `submit{revision_of}` 改掉再审到 accepted。这里没有「就用这一版」的采纳通道——采纳不能由你替他点，产品也不收，交接也不看采纳；他坚持用这一版，就把阻断项按他核实的结果处理后重新审稿（自审如实标 host_self_review）。别让他去工作台点采纳，那对交接没用。其他 `not_accepted` 按 `next_action` 先把这一版审完。
+回 `not_accepted`：稿子还没被创始人在工作台定稿（或定稿后正文又改过）。回第 2 步用 `autocrew_draft` 改完、重新 `prepare_final`，请他在工作台点「定了」后再交接。定稿不能由你替他点，聊天里的「可以」也不算。
 
 ## 5. Codex 剪辑期间
 
@@ -101,7 +96,7 @@ Codex 交来封面或成片（它说做完了、或你看到这条稿有了新�
 
 你只写文案；配图、封面、发布派 Codex（见开头分工表）。
 
-1. `article:{op:"derive"}` 拿回这篇（`stale` 就按 `next_action` 走 `op:"rebind"`：草稿留着、给逐句对比、批准撤掉重审，不删稿重派生）。按回执的 `next_action` 领写作包（`autocrew_writer pack`，带 `content_id`）：底稿自动是成片的登记字幕 + 这条视频的调研台账，用长文包（2500–4000 字）。`note` 说底稿退回了定稿正文，就把原因告诉用户。要补材料走 `autocrew_scout`，新引文先过 verify_quote。写完照常交稿、审稿；图位照写 `[IMAGE: gen: …]` / `[IMAGE: web: …]`。
+1. `article:{op:"derive"}` 拿回这篇（`stale` 就按 `next_action` 走 `op:"rebind"`：草稿留着、给逐句对比、批准撤掉重审，不删稿重派生）。按回执的 `next_action` 用 `autocrew_draft {action:"start", content_id, platform:"wechat_mp"}` 接手写稿，照 `write-script` 技能走：底稿继承成片的登记字幕和这条视频的调研台账，篇幅 2500–4000 字。`note` 说底稿退回了定稿正文，就把原因告诉用户。要补材料就自己查，新引文先过 `verify_quote`。图位照写 `[IMAGE: gen: …]` / `[IMAGE: web: …]`。
 2. `op:"set_titles"`（3–5 个标题），按编号给用户挑。用户的原话才能定的三样：选标题 `op:"choose_title"{index,founder_quote}`；创作来源 `op:"set_creation_source"{creation_source,founder_quote}`（有生成图时建议「内容由AI生成」，绝不替他选「无需声明」）；篇幅不在 2500–4000 时他说可以才 `op:"override_length"{founder_quote}`。
 3. 派 Codex（gpt-6-astra）做图：`op:"generate_images"` 出 gen 图位（失败的那张照原因交回，不换图顶）；web 图位用 ego-browser 截官方页面或找官方图，`op:"attach_web_image"{index,path,url,credit}` 登记（只用官方来源和自己截的公开页面，没有链接不登记）；按 cover-generator 的「公众号文章封面」出一张居中安全的横幅主图，`op:"set_cover"` 登记一次（2.35:1 与 1:1 从主图裁）。任务里写明 content_id 和这几条规矩。
 4. `op:"status"` 看还差什么；齐了 `autocrew_review_inbox list{item_id:<认稿那件>}` 把图文审阅页（preview.pages）给用户看，他说没问题再 decide approve_script——批的是整包，之后正文、标题、图、封面、创作来源任何一样变了都要重批。

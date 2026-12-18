@@ -1,14 +1,37 @@
 /** 薄路径定稿面板的纯逻辑：「定了」能不能点、不能点时在按钮位置写什么原因 */
+import type { MemoryProposal, MemoryReceipt } from "./draft-memory-lib";
 export interface DraftItem { id: string; status: "sourced" | "unsourced" | "exempt"; kind?: "example" | "judgment"; text: string; evidence_ids: string[]; reason?: string; needs_human?: string[] }
 export interface DraftVerdict { verdict: "pass" | "fail"; reason: string; quotes?: string[] }
 export interface StructuredReview { main_line: DraftVerdict; payoff: DraftVerdict; opening: DraftVerdict; advisories?: Array<{ text: string; quote?: string }> }
 export interface DraftReviewNote { version: number; notes: unknown; at: string }
 /** 观众试读（spec 2026-10-15 §15.12）：current = 读的就是现在这版正文 */
 export interface DraftTestRead { version: number; status: "ok" | "failed" | "unsupported"; notes: string; at: string; current: boolean }
+export type TestReadRole = "logic" | "audience" | "voice" | "viewer";
+export interface TestReadRoleSummary { status: "ok" | "failed" | "unsupported"; version: number; current: boolean; done: boolean; at: string; model?: string; notes: string }
+/** 服务端 summarizeTestReads：按角色取最新一条；done = 读的是当前正文且 ok */
+export interface TestReadsSummary { roles: Partial<Record<TestReadRole, TestReadRoleSummary>>; done: TestReadRole[]; versions: number[] }
 export interface DraftPanelData {
   status: string; draft_hash: string; version: number; review_notes: DraftReviewNote[]; test_reads?: DraftTestRead[];
+  test_reads_summary?: TestReadsSummary;
   checklist: { draft_hash: string; items: DraftItem[]; current: boolean } | null;
+  memory_proposal?: MemoryProposal | null;
+  memory_receipt?: MemoryReceipt | null;
   finalized: { at: string; current: boolean } | null;
+}
+
+export const ROLE_LABEL: Record<TestReadRole, string> = { logic: "逻辑读者", audience: "老板观众读者", voice: "口吻对照读者", viewer: "观众试读" };
+const ROLE_ORDER: TestReadRole[] = ["logic", "audience", "voice", "viewer"];
+
+/** 多路自检一行一路：状态照实说（失败 / 不支持不算已审）；自报模型名只作声明；读的不是当前版就写明 */
+export function testReadRows(s: TestReadsSummary | null | undefined): Array<{ role: TestReadRole; label: string; status: string; model: string | null; version: string; done: boolean; notes: string }> {
+  if (!s?.roles) return [];
+  return ROLE_ORDER.flatMap((role) => {
+    const r = s.roles[role];
+    if (!r) return [];
+    const status = r.status === "ok" ? "读完" : r.status === "failed" ? "没跑成（不算已审）" : "这个宿主做不了（不算已审）";
+    const version = r.current ? `读的是当前版（第 ${r.version} 版）` : `读的是第 ${r.version} 版，之后又改过`;
+    return [{ role, label: ROLE_LABEL[role], status, model: r.model ?? null, version, done: r.done === true, notes: r.notes }];
+  });
 }
 
 export function finalizeBlock(d: DraftPanelData, keep: ReadonlySet<string>, dirty: boolean): string | null {

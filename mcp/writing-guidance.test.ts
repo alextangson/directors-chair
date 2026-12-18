@@ -9,30 +9,18 @@ import { createContext } from "../src/runtime/context.js";
 import { EventBus } from "../src/runtime/events.js";
 import { ToolRunner } from "../src/runtime/tool-runner.js";
 import { editorialSchema } from "../src/tools/editorial.js";
-import { scoutSchema } from "../src/tools/scout.js";
-import { reviewDeskSchema } from "../src/tools/host-review.js";
-import { writerSchema } from "../src/tools/writer.js";
 import { draftSchema } from "../src/tools/draft.js";
 import { listGuiSkills } from "../src/desktop/skills-reader.js";
 import { WRITING_INSTRUCTIONS } from "./writing-instructions.js";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// 写稿 Harness v2（2026-12-19）后仍在的技能：旧写稿链技能（spawn-writer、research、topic-meeting 等）已删
 const SKILLS = [
-  "style-calibration", "topic-ideas", "topic-meeting", "research",
-  "spawn-writer", "write-script", "spawn-batch-writer", "platform-rewrite",
-  "humanizer-zh", "content-review", "memory-distill", "pre-publish", "manage-pipeline", "onboarding",
-  "video-session",
+  "style-calibration", "topic-scout", "write-script", "pre-publish", "manage-pipeline", "onboarding", "video-session",
 ];
 const skill = (name: string) => readFileSync(path.join(ROOT, "skills", name, "SKILL.md"), "utf8");
 const harness = (name: string) => skill(name).split("\n## GUI")[0].split("\n## Changelog")[0];
-// Writer exposes JSON Schema enums with Type.Unsafe. Value.Errors cannot
-// execute that marker, so project their actual enum values to equivalent unions.
-const writerExampleSchema = Type.Object({
-  ...writerSchema.properties,
-  action: Type.Union((writerSchema.properties.action.enum as string[]).map(value => Type.Literal(value))),
-  research_mode: Type.Optional(Type.Union((writerSchema.properties.research_mode.enum as string[]).map(value => Type.Literal(value)))),
-  review: Type.Optional(Type.Union((writerSchema.properties.review.enum as string[]).map(value => Type.Literal(value)))),
-}, { additionalProperties: false });
+// draft exposes JSON Schema enums with Type.Unsafe; project them to equivalent unions for Value.Errors.
 const draftExampleSchema = Type.Object({
   ...draftSchema.properties,
   action: Type.Union((draftSchema.properties.action.enum as string[]).map(value => Type.Literal(value))),
@@ -53,32 +41,29 @@ describe("writing guidance matches callable product capabilities", () => {
     }
   });
 
-  it("batch and adaptation instructions use the same prepared submission path", () => {
-    for (const name of ["spawn-batch-writer", "platform-rewrite"]) {
-      expect(harness(name), name).toContain('action:"prepare"');
-      expect(harness(name), name).toContain("autocrew_writer pack");
-      expect(harness(name), name).toContain("submit_status");
-      expect(harness(name), name).not.toMatch(/action[=:]\s*["']save["']|save_as_draft\s*[:=]\s*true/);
-    }
+  it("写稿技能只走 autocrew_draft 的五步，不回头用直接存稿或退役的写稿链", () => {
+    const text = harness("write-script");
+    for (const action of draftSchema.properties.action.enum as string[]) expect(text, action).toContain(action);
+    expect(text).toContain("autocrew_draft");
+    expect(text).not.toMatch(/autocrew_(?:workflow|writer|scout|review_desk|playbook)\b/);
+    expect(text).not.toMatch(/autocrew_content[^\n]{0,20}save|save_as_draft\s*[:=]\s*true/);
   });
 
   it("does not revive quality scores, mandatory CTA checks or mechanical semantic rewrites", () => {
     const text = SKILLS.map(skill).join("\n");
     expect(text).not.toMatch(/review_scan|AI\s*味评分|CTA\s*清晰度|quality\s*≥|不要暗示哪张更好/);
-    expect(harness("humanizer-zh")).toContain("只清理空白");
-    expect(harness("content-review")).toContain("audience_review");
     expect(harness("pre-publish")).toContain("不是作者批准");
   });
 
   it("存盘失败就停下报告，不许写库外文件兜底（§13.4-A）", () => {
     for (const text of [harness("write-script"), harness("video-session"), WRITING_INSTRUCTIONS]) {
       expect(text).toContain("storage_unavailable");
-      expect(text).toMatch(/不得把稿子.{0,8}写成库外文件/);
+      expect(text).toMatch(/不[得要]把稿子.{0,8}写成库外文件/);
     }
   });
 
   it("published editorial JSON examples satisfy the actual schema", () => {
-    for (const name of ["style-calibration", "memory-distill"]) {
+    for (const name of ["style-calibration"]) {
       const blocks = [...harness(name).matchAll(/```json\s*\n([\s\S]*?)\n```/g)];
       expect(blocks.length, name).toBeGreaterThan(0);
       for (const block of blocks) {
@@ -91,13 +76,14 @@ describe("writing guidance matches callable product capabilities", () => {
     }
   });
 
-  it("published host research, writing and review examples satisfy their real tool schemas", () => {
-    for (const [name, schema] of [
-      ["research", scoutSchema], ["write-script", draftExampleSchema], ["content-review", reviewDeskSchema],
-    ] as const) {
-      const examples = [...harness(name).matchAll(/```json\s*\n([\s\S]*?)\n```/g)];
-      expect(examples.length, name).toBeGreaterThan(0);
-      for (const block of examples) expect([...Value.Errors(schema, JSON.parse(block[1]))], name).toEqual([]);
+  it("写稿与选题技能里的 JSON 示例都符合 autocrew_draft 的真实 schema", () => {
+    for (const name of ["write-script", "topic-scout"]) {
+      for (const block of harness(name).matchAll(/```json\s*\n([\s\S]*?)\n```/g)) {
+        const example = JSON.parse(block[1]);
+        if (typeof example.action === "string" && (draftSchema.properties.action.enum as string[]).includes(example.action)) {
+          expect([...Value.Errors(draftExampleSchema, example)], name).toEqual([]);
+        }
+      }
     }
   });
 
@@ -110,31 +96,26 @@ describe("writing guidance matches callable product capabilities", () => {
         .map(file => readFileSync(path.join(ROOT, file), "utf8")),
     ];
     for (const text of entryPoints) {
-      expect(text).toMatch(/scout/);
-      expect(text).toMatch(/review_desk/);
-      expect(text).toContain("host_self_review");
       expect(text).not.toMatch(/审稿转后台|调研与把关归产品|调研\/审稿由产品执行|起调研（分钟级、后台|整稿最多 3 次、单次最多 45 秒/);
     }
-    expect(WRITING_INSTRUCTIONS).toContain("普通 MCP 流程无需配置 engine");
-    expect(WRITING_INSTRUCTIONS).toContain("awaiting_host_review");
-    expect(WRITING_INSTRUCTIONS).toContain("导演椅不做搜索，不需要搜索 key");
+    // 调研由宿主用自己的搜索做，导演椅只抓页逐字核引文
+    expect(WRITING_INSTRUCTIONS).toContain("你自己的搜索");
+    expect(WRITING_INSTRUCTIONS).toContain("verify_quote");
     expect(WRITING_INSTRUCTIONS).not.toContain("scout search");
-    expect(harness("research")).toContain('action:"read_page"');
-    expect(harness("research")).toContain("不需要任何搜索 key");
-    expect(harness("research")).not.toContain('action:"search"');
+    expect(WRITING_INSTRUCTIONS).not.toMatch(/execution=engine|review=engine/);
     // 风格分析归当前宿主：autocrew_style 对宿主不列（host-policy），技能不能指望它，也不能把分析转给后台模型
     expect(harness("style-calibration")).toContain("样本由你自己读、自己分析");
     expect(harness("style-calibration")).toContain("无需后台模型");
     expect(harness("style-calibration")).not.toMatch(/autocrew_style|execution=engine/);
   });
 
-  it("MCP hosts receive the feedback and audience contract without loading local skills", () => {
-    expect(WRITING_INSTRUCTIONS).toContain("audience_review");
-    expect(WRITING_INSTRUCTIONS).toContain("draft_hash");
-    expect(WRITING_INSTRUCTIONS).toContain("event_id");
-    expect(WRITING_INSTRUCTIONS).toContain("scope=draft");
-    expect(WRITING_INSTRUCTIONS).toContain("user_confirmed:true");
-    for (const name of ["style-calibration", "memory-distill"]) {
+  it("MCP hosts receive the feedback and finalize contract without loading local skills", () => {
+    expect(WRITING_INSTRUCTIONS).toContain("feedback{founder_words}");
+    expect(WRITING_INSTRUCTIONS).toContain("base_version");
+    expect(WRITING_INSTRUCTIONS).toContain("claim_held");
+    expect(WRITING_INSTRUCTIONS).toMatch(/「定了」.*只能由创始人点/);
+    expect(WRITING_INSTRUCTIONS).toContain("不编造亲历");
+    for (const name of ["style-calibration"]) {
       expect(harness(name), name).not.toContain("autocrew_init");
       expect(harness(name), name).not.toMatch(/(?:读取|更新|写入|追加)\s*`~\/\.autocrew\//);
     }

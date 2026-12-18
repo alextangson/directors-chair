@@ -274,12 +274,18 @@ describe("Claude MCP writing journey without external model calls", () => {
 
   it("delivers the default workflow through MCP initialization, prompt and resource", async () => {
     const initialized = await handleMcpRequest({ id: 1, method: "initialize" }, access, dataDir);
-    expect((initialized!.result as { instructions: string }).instructions).toContain("autocrew_workflow prepare");
+    expect((initialized!.result as { instructions: string }).instructions).toContain("autocrew_draft");
+    expect((initialized!.result as { instructions: string }).instructions).not.toMatch(/autocrew_(?:workflow|writer|scout|review_desk)/);
     const guide = await handleMcpRequest({ id: 2, method: "resources/read", params: { uri: "autocrew://writing-guide" } }, access, dataDir);
-    expect(JSON.stringify(guide)).toContain("quality_status");
+    expect(JSON.stringify(guide)).toContain("prepare_final");
     const prompt = await handleMcpRequest({ id: 3, method: "prompts/get", params: { name: "write_content", arguments: { requirements: "只写真实经历" } } }, access, dataDir);
     expect(JSON.stringify(prompt)).toContain("只写真实经历");
-    expect(JSON.stringify(prompt)).toContain("workflow prepare");
+    expect(JSON.stringify(prompt)).toContain("autocrew_draft");
+    for (const name of ["write_wechat", "revise_content", "review_content"]) {
+      const p = JSON.stringify(await handleMcpRequest({ id: 5, method: "prompts/get", params: { name, arguments: { topic: "t", feedback: "f", content_id: "c" } } }, access, dataDir));
+      expect(p, name).toContain("autocrew_draft");
+      expect(p, name).not.toMatch(/autocrew_(?:workflow|writer|scout|review_desk)|workflow prepare|writer pack/);
+    }
   });
 
   it("exposes the editorial feedback contract through the real MCP tool list", async () => {

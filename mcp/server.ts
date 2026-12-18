@@ -134,9 +134,9 @@ function promptMessages(name: string, args: Record<string, unknown>) {
   const value = (key: string) => String(args[key] ?? "").trim();
   if (name === "insights") return [{ role: "user", content: { type: "text", text: `请生成AutoCrew账号洞察报告。先调用autocrew_insights prepare（默认近30天，用户另有范围则遵从），读取现有内容、定位、回流数据和生产进度；由当前宿主分析并调用submit保存，不调用后台模型。给出有证据的账号判断，以及新媒体团队各相关岗位的具体动作、交付物、验证指标和优先级。必须完成submit并把报告交给我，不停在备料。保存建议不等于执行建议，不自动改稿或发布。重点：${value("focus") || "账号表现、内容机会与下一批团队行动"}。` } }];
   if (name === "write_content") return [{ role: "user", content: { type: "text", text: `${WRITING_INSTRUCTIONS}\n\n本次需求：${value("requirements")}` } }];
-  if (name === "write_wechat") return [{ role: "user", content: { type: "text", text: `${WRITING_INSTRUCTIONS}\n\n本次需求：用选题《${value("topic")}》写一篇公众号原生文章，先用 workflow prepare 准备材料与立意。` } }];
-  if (name === "revise_content") return [{ role: "user", content: { type: "text", text: `先用 autocrew_editorial inspect 读取当前稿件与 draft_hash，再用 feedback 保存用户本次已确认的修改要求；按返回的 writer pack 流程原地改稿、submit 和 review_desk 审稿。默认由当前宿主执行，不调用后台改稿模型。反馈：${value("feedback")}` } }];
-  if (name === "review_content") return [{ role: "user", content: { type: "text", text: `读取导演椅稿件 ${value("content_id")}，用 autocrew_review_desk pack 领取审稿任务，由当前宿主核对规划、事实与表达，再用 submit 交回具体问题与受众建议。不调用后台模型；按 review_source 说明审稿来源，host_self_review 是同宿主自审，不能称独立审稿。autocrew_review 仅做词表和阅读格式检查。没有写作包时如实说明需先领取 writer 包。不自动替创作者批准。` } }];
+  if (name === "write_wechat") return [{ role: "user", content: { type: "text", text: `${WRITING_INSTRUCTIONS}\n\n本次需求：用选题《${value("topic")}》写一篇公众号原生文章：autocrew_draft start{inspiration,platform:"wechat_mp"}（由视频派生的公众号带 content_id 接手），按守则走到 prepare_final。` } }];
+  if (name === "revise_content") return [{ role: "user", content: { type: "text", text: `先同时用 autocrew_content get{id} 读完整正文，再用 autocrew_draft start{content_id} 读 version 与活资产；按用户本次已确认的修改要求在当前宿主里改，再 save{content_id,base_version,body,feedback:{founder_words:用户原话}}；改完 prepare_final，等创始人在工作台点「定了」（派生公众号走整包审批）。不调用后台改稿模型。反馈：${value("feedback")}` } }];
+  if (name === "review_content") return [{ role: "user", content: { type: "text", text: `先用 autocrew_content get{id:${value("content_id")}} 读完整正文，再用 autocrew_draft start{content_id:${value("content_id")}} 读取 version 与活资产；由当前宿主按 write-script 技能的独立读者（逻辑与证据 / 受众 / 口吻）挑问题，结果用 save 的 test_read 记下；同宿主自审要如实说是自审，不能称独立审稿。autocrew_review 仅做词表和阅读格式检查。不自动替创作者「定了」。` } }];
   if (name === "weekly_retro") return [{ role: "user", content: { type: "text", text: `基于导演椅中的真实数据生成本周复盘。重点：${value("focus") || "选题、内容质量、转化"}。不要编造缺失数据。` } }];
   return null;
 }

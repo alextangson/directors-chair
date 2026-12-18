@@ -21,7 +21,7 @@ import { registerAutocrewCapabilities } from "../../index.js";
 import { createContext } from "../runtime/context.js";
 import { EventBus } from "../runtime/events.js";
 import { ToolRunner } from "../runtime/tool-runner.js";
-import { ADOPTION_HOST_DENIED, hostPolicy } from "../../mcp/host-policy.js";
+import { ADOPTION_HOST_DENIED, RETIRED_WRITING_TOOLS, hostPolicy } from "../../mcp/host-policy.js";
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 
@@ -49,6 +49,8 @@ function toolNamesIn(relativePath: string): string[] {
 }
 
 const ALL_TOOLS = registeredTools();
+/** 命名宿主真能调的：注册表减去对它们退役的旧写稿链（mcp/host-policy.ts 会拒） */
+const HOST_CALLABLE = new Set([...ALL_TOOLS].filter((name) => !RETIRED_WRITING_TOOLS.has(name)));
 
 /**
  * P3b 的后端半片（`autocrew_desk`）由另一个代理并行落地。它还没注册时不炸这条测试；
@@ -58,10 +60,9 @@ const IN_FLIGHT = new Set(["autocrew_desk"].filter((name) => !ALL_TOOLS.has(name
 
 /** Claude Code 与 Codex 都经 MCP 拿到全部工具，所以共用这张表。 */
 const HOST_TOOL_FILES: Array<{ file: string; host: string; visible: Set<string> }> = [
-  { file: "skills/write-script/SKILL.md", host: "claude-code", visible: ALL_TOOLS },
-  { file: "skills/spawn-writer/SKILL.md", host: "claude-code", visible: ALL_TOOLS },
-  { file: "skills/research/SKILL.md", host: "claude-code", visible: ALL_TOOLS },
-  { file: "skills/cover-generator/SKILL.md", host: "claude-code", visible: ALL_TOOLS },
+  { file: "skills/write-script/SKILL.md", host: "claude-code", visible: HOST_CALLABLE },
+  { file: "skills/topic-scout/SKILL.md", host: "claude-code", visible: HOST_CALLABLE },
+  { file: "skills/cover-generator/SKILL.md", host: "claude-code", visible: HOST_CALLABLE },
   { file: "adapters/codex/AGENTS.editor-writer.md", host: "codex", visible: ALL_TOOLS },
   { file: "adapters/codex/AGENTS.cover.md", host: "codex", visible: ALL_TOOLS },
   { file: "adapters/codex/AGENTS.editor.md", host: "codex", visible: ALL_TOOLS },
@@ -84,15 +85,14 @@ describe("persona ↔ capability consistency", () => {
     // 2026-10-04 薄路径：抖音口播走 autocrew_draft，定稿只到 prepare_final，「定了」归创始人
     expect(text).toContain("autocrew_draft");
     expect(text).not.toMatch(/autocrew_content[^\n]{0,40}save/);
-    expect(text).toMatch(/"action":\s*"prepare_final"/);
+    expect(text).toMatch(/prepare_final/);
   });
 
   it("keeps research off the retired autocrew_research tool", () => {
     // dsh 审计判定不放行：浏览器适配器拿不到数据时会造 5 条占位选题、然后 ok:true 报成功
-    for (const file of ["skills/research/SKILL.md", "skills/spawn-writer/SKILL.md"]) {
+    for (const file of ["skills/write-script/SKILL.md", "skills/topic-scout/SKILL.md"]) {
       expect(toolNamesIn(file), file).not.toContain("autocrew_research");
     }
-    expect(toolNamesIn("skills/research/SKILL.md")).toContain("autocrew_workflow");
   });
 
   it("keeps Codex covers on the subscription route with honest model provenance", () => {
@@ -143,7 +143,7 @@ describe("persona ↔ capability consistency", () => {
 describe("host policy: every named host has the same capabilities; only founder decisions are refused", () => {
   // 2026-10-02 创始人：codex 与 claude-code 能力一样（写稿、封面、剪辑、发布准备）；「Claude 写、Codex 剪」只是习惯
   const ACTIONS: Array<[tool: string, action: string]> = [
-    ["autocrew_workflow", "write"], ["autocrew_scout", "prepare"], ["autocrew_writer", "submit"], ["autocrew_review_desk", "submit"],
+    ["autocrew_draft", "start"], ["autocrew_draft", "save"], ["autocrew_benchmark", "add"], ["autocrew_insights", "dossier"],
     ["autocrew_cover_review", "create"], ["autocrew_video", "register"], ["autocrew_video", "handoff"], ["autocrew_content", "record"],
     ["autocrew_publish", "check"], ["autocrew_publish", "ego_lite_prepare"], ["autocrew_asset", "add"],
   ];

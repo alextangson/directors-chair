@@ -43,13 +43,13 @@ export async function derivedArticleRequest(content: Content, req: ScriptRequest
   };
 }
 
-export const NO_RESEARCH_NOTE = "源视频没有调研台账：这篇文章只靠底稿写；要补材料走 autocrew_scout，新引文先 verify_quote，记进本文自己的证据台账，不动源视频的调研任务。";
+export const NO_RESEARCH_NOTE = "源视频没有调研台账：这篇文章只靠底稿写；要补材料，新引文先用 autocrew_draft verify_quote 核过，记进本文自己的证据台账，不动源视频的调研任务。";
 
 /**
  * 派生文章的写前准备（2026-10-24 创始人定）：直接复用源视频的调研台账，不开新调研任务、不替换选题上的调研任务，
  * 也不重新选立意（立意跟源视频走）。补新材料走 verify_quote → 本文自己的证据台账（同英文版）。
  */
-export async function derivedArticleReadiness(topicId: string, req: ScriptRequest, researchNote: string, dataDir: string): Promise<WritingReadiness> {
+export async function derivedArticleReadiness(topicId: string, contentId: string, req: ScriptRequest, researchNote: string, dataDir: string): Promise<WritingReadiness> {
   const continuation = { topic_id: topicId, platform: req.platform, ...(req.requirements !== undefined ? { requirements: stripSourceBlock(req.requirements) } : {}) };
   return {
     ready: true,
@@ -58,8 +58,8 @@ export async function derivedArticleReadiness(topicId: string, req: ScriptReques
     creativeTask: createCreativeTask(req),
     research: { mode: "provided", status: "provided", autoResearched: false, reason: researchNote },
     angle: await sourceAngle(topicId, req, dataDir),
-    note: `${researchNote}由当前宿主领取写作包，按底稿改写成长文；后台不会自动代写。`,
-    next_action: { tool: "autocrew_writer", params: { ...continuation, action: "pack" } },
+    note: `${researchNote}由当前宿主用 autocrew_draft start 接手这篇，按底稿改写成长文；后台不会自动代写。`,
+    next_action: { tool: "autocrew_draft", params: { action: "start", content_id: contentId } },
     continue_params: continuation,
   };
 }

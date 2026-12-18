@@ -199,7 +199,7 @@ describe("generate_script 的角度闸口", () => {
   it("随手写没带 topic_id → 选题会闸口拦下，不开写", async () => {
     const t = tools();
     const out = JSON.parse(await run(t, { topic: TITLE, platform: "douyin" }));
-    expect(out).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "topic-meeting" } });
+    expect(out).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "write-script", tool: "autocrew_draft" } });
     expect(t.startGenerate).not.toHaveBeenCalled();
   });
 

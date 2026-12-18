@@ -26,7 +26,7 @@ export function insightsPrompt(): string {
 
 export function meetingPrompt(): string {
   return [
-    "开排期会：照 schedule-meeting 技能走。",
+    "开排期会：照 topic-scout 技能走。",
     "先用导演椅 MCP 的 autocrew_insights action:\"meeting_brief\" 读确定性简报（回流健康度、作品 D+3/D+7、同平台基线、上次下注对账）；读失败就把原始错误告诉我并停会。",
     "然后结合选题库和在写的稿（autocrew_content summary）提下周片单，每条写清理由；片单要我用原话定了，才用 meeting_save 存。",
     NO_MAKEUP,

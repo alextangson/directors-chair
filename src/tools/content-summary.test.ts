@@ -21,7 +21,7 @@ describe("autocrew_content summary", () => {
     const r = await summary(c.id);
     expect(r).toMatchObject({ ok: true, title: "FDE 会消失", platform: "douyin", status: "needs_evidence", stage: "缺证据", words: 8000 });
     expect((r.blockers as string[])[0]).toContain("证据门没过");
-    expect(String(r.next)).toContain("find_evidence");
+    expect(String(r.next)).toContain("verify_quote");
     expect(JSON.stringify(r)).not.toContain("正文正文");
     expect(Buffer.byteLength(JSON.stringify(r))).toBeLessThanOrEqual(1536);
   });

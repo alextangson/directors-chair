@@ -270,7 +270,7 @@ export async function startPack(
   // 立意闸口与内部写作同一份（§5.1）：有候选卡却没选，宿主也得回去问创始人。
   // 它必须留在同步段——这是拒单，不是「先答应下来再后台失败」。
   // 派生文章不走选题的写前准备：复用源视频的调研台账，绝不新开或替换选题上的调研任务
-  const readiness = derived ? await derivedArticleReadiness(params.topicId, req, derived.researchNote, dataDir) : await inspectWritingReadiness(params.topicId, req, dataDir, warn);
+  const readiness = derived ? await derivedArticleReadiness(params.topicId, existing!.id, req, derived.researchNote, dataDir) : await inspectWritingReadiness(params.topicId, req, dataDir, warn);
   if (!readiness.ready) return writingReadinessFailure(readiness);
   // Persist the same original task as research, even when the host only supplies topic/platform.
   req = inheritCreativeTask(req, readiness.creativeTask);
@@ -478,7 +478,7 @@ function finishReady(args: PrepareArgs, built: WritingContext, dataDir: string, 
       throw new Error("写作包准备期间调研或立意已变化，准备状态与实际材料不一致；请带原始要求和 force:true 重新 pack。");
     }
     // 派生文章的准备不看选题简报（见 derivedArticleReadiness），不拿选题的写前检查复核
-    const latest = derived ? await derivedArticleReadiness(args.req.topicId!, args.req, args.readiness.research.reason ?? "", dataDir) : await inspectWritingReadiness(args.req.topicId!, args.req, dataDir);
+    const latest = derived ? await derivedArticleReadiness(args.req.topicId!, args.contentId, args.req, args.readiness.research.reason ?? "", dataDir) : await inspectWritingReadiness(args.req.topicId!, args.req, dataDir);
     const topic = await getTopic(args.req.topicId!, dataDir);
     const fingerprint = planningFingerprint(topic?.selectedAngle, await loadProfile(dataDir), args.req.platform, content);
     if (!latest.ready || latest.research.briefHash !== args.readiness.research.briefHash ||

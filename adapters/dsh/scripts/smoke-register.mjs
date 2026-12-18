@@ -21,12 +21,12 @@ import { PORTED_TOOLS } from "../dist/index.js";
 // 复用上一趟的目录会让「create 之后 list 得到 1 条」这类断言看运气。
 const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "autocrew-dsh-smoke-data-"));
 
-// 「引擎没配」是 doctor 那条断言的前提，而引擎配置有一条环境变量回退
+// 「引擎没配」是冒烟的前提，而引擎配置有一条环境变量回退
 // （engine/config.ts：engine.json 缺 apiKey 时读 DEEPSEEK_API_KEY）。开发机上
 // 恰好导出了那个 key，冒烟就会莫名其妙地红——所以在这里显式把前提做实，而不是
 // 指望环境干净。AUTOCREW_DATA_DIR 同理：它会顶掉传进去的 dataDir。
 delete process.env.DEEPSEEK_API_KEY;
-delete process.env.AUTOCREW_SEED_ENGINE; // 设成 1 时 doctor 会替人写 engine.json
+delete process.env.AUTOCREW_SEED_ENGINE; // 设成 1 时会替人写 engine.json
 delete process.env.AUTOCREW_DATA_DIR;
 
 const SIGNAL = () => ({ signal: new AbortController().signal });
@@ -105,30 +105,10 @@ const contents = await contentTool.execute({ action: "list" }, SIGNAL());
 if (!Array.isArray(contents?.contents)) fail(`autocrew_content list did not return an array: ${JSON.stringify(contents)}`);
 console.log(`autocrew_content list → ${contents.contents.length} item(s)`);
 
-// --- autocrew_workflow：结构化的「没配好」 vs 抛出的「真失败」 ---
-const workflow = ctx.tools.get("autocrew_workflow");
-
-// doctor 在引擎没配时必须**返回**一份结构化诊断（engine.configured:false），
-// 而不是抛错:「没配好」是这个工具正常工作的输出,不是它的失败。
-const doctor = await workflow.execute({ action: "doctor" }, SIGNAL());
-console.log(`autocrew_workflow doctor → ${JSON.stringify(doctor)}`);
-if (doctor?.engine?.configured !== false) {
-  fail(`doctor should report engine.configured:false on an unconfigured dataDir, got ${JSON.stringify(doctor?.engine)}`);
-}
-
-// 反过来:真失败必须抛,不能返回一个内含 error 字段的成功值。
-// 两发:默认 kind=full 先撞上「搜索没配」那道门（这个 dataDir 本来就没配），
-// kind=angles 不出网、跳过那道门,才真正走到「这个选题不存在」。两条都必须抛。
-await expectThrow(
-  workflow,
-  { action: "research", topic_id: "topic-does-not-exist-smoke" },
-  "autocrew_workflow research (nonexistent topic, kind=full)",
-);
-await expectThrow(
-  workflow,
-  { action: "research", topic_id: "topic-does-not-exist-smoke", kind: "angles" },
-  "autocrew_workflow research (nonexistent topic, kind=angles)",
-);
+// --- autocrew_draft：真失败必须抛，不能返回一个内含 error 字段的成功值 ---
+const draft = ctx.tools.get("autocrew_draft");
+await expectThrow(draft, { action: "no_such_action" }, "autocrew_draft unknown action");
+await expectThrow(draft, { action: "save" }, "autocrew_draft save without draft_id");
 
 // preset 必须真的落进 $DSH_HOME/.agent-presets/autocrew/,而且占位符已被替换——
 // 留着占位符等于 skill-filesystem 去扫一个字面量目录、悄悄发现 0 个技能。

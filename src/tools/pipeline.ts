@@ -41,7 +41,7 @@ export const pipelineSchema = Type.Object({
     Type.String({ description: "Cron expression, e.g. '0 9 * * 1' = every Monday 9am (for create)" }),
   ),
   template: Type.Optional(
-    Type.String({ description: "Preset template name: 'daily-research', 'weekly-content', 'daily-publish'" }),
+    Type.String({ description: "Preset template name: 'daily-research', 'daily-publish', 'full-pipeline'" }),
   ),
 });
 
@@ -60,15 +60,7 @@ const PIPELINE_TEMPLATES: Record<string, Omit<PipelineDefinition, "id" | "create
     description: "每天早上 9 点自动调研 3 个选题，保存到本地。",
     schedule: "0 9 * * *",
     steps: [
-      { skill: "schedule-meeting", params: { topic_count: 3, direction: "auto" } },
-    ],
-  },
-  "weekly-content": {
-    name: "每周内容生产",
-    description: "每周一早上 10 点，从已有选题中批量写 5 篇稿子。",
-    schedule: "0 10 * * 1",
-    steps: [
-      { skill: "spawn-batch-writer", params: { batch_count: 5 } },
+      { skill: "topic-scout", params: { topic_count: 3, direction: "auto" } },
     ],
   },
   "daily-publish": {
@@ -81,11 +73,10 @@ const PIPELINE_TEMPLATES: Record<string, Omit<PipelineDefinition, "id" | "create
   },
   "full-pipeline": {
     name: "全自动内容流水线",
-    description: "周一调研选题 → 周二批量写稿 → 周三到周五每天发布一篇。",
+    description: "周一找选题 → 每天发布一篇已定稿的内容（写稿要创始人逐篇定立意和定稿，不自动批量写）。",
     schedule: "0 9 * * 1",
     steps: [
-      { skill: "schedule-meeting", params: { topic_count: 5, direction: "auto" } },
-      { skill: "spawn-batch-writer", params: { batch_count: 5 } },
+      { skill: "topic-scout", params: { topic_count: 5, direction: "auto" } },
       { skill: "publish-content", params: { count: 1, status_filter: "approved" } },
     ],
   },

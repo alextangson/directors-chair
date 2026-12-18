@@ -49,8 +49,7 @@ describe.skipIf(!HAS_FFMPEG)("handoff 阶段门（handoff-blocks-issues）", () 
     expect(blocked).toMatchObject({ ok: false, code: "not_accepted", review_status: "accepted_with_issues" });
     expect(String(blocked.error)).toContain("1 条阻断");
     const next = blocked.next_action as Record<string, unknown>;
-    expect(next.tool).toBe("autocrew_writer");
-    expect((next.params as Record<string, unknown>).revision_of).toBeTruthy();
+    expect(next).toMatchObject({ tool: "autocrew_draft", params: { action: "save", content_id: contentId } });
     expect((await getContent(contentId, fx.dir))?.status).toBe("draft_ready");
 
     // 即便 adoption 记着「采纳这一版」也不放行：那个记录是模型可填的 flag，不是门
@@ -61,7 +60,7 @@ describe.skipIf(!HAS_FFMPEG)("handoff 阶段门（handoff-blocks-issues）", () 
 
   it("没审过 / 审后改过稿 / 非视频平台 一律拒", async () => {
     await updateContent(contentId, { _provenance: HUMAN_WRITE, review: undefined }, fx.dir);
-    expect(await handoff()).toMatchObject({ ok: false, code: "not_accepted", review_status: "none" });
+    expect(await handoff()).toMatchObject({ ok: false, code: "not_accepted", review_status: "none", next_action: { tool: "autocrew_draft", params: { action: "prepare_final", content_id: contentId } } });
     await updateContent(contentId, { _provenance: HUMAN_WRITE,
       review: { status: "stale", rounds: 1, fixed: 0, issues: [], reviewedAt: new Date().toISOString() },
     }, fx.dir);

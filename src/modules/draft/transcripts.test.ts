@@ -82,10 +82,10 @@ describe("按作品找转写", () => {
 
   it("start：voice_refs 标「口吻参考，不是范文」；本选题自己的转写进 firsthand，别的稿的不进", async () => {
     await project("content-1790000000002-bbbbbb", "final-1", "/lib/07-delivery/final.mp4", whisper(["别的稿成片。"]));
-    const s = await executeDraft({ action: "start", inspiration: "用了 AI 反而更忙", _dataDir: dir, _host: "claude-code", _session: "s1" }) as { context: Record<string, any> };
-    if (!s.context) throw new Error(JSON.stringify(s));
-    expect(s.context.voice_refs).toMatchObject({ source: "raw_fallback", label: expect.stringContaining("口吻参考，不是范文") });
-    expect(s.context.voice_refs.refs).toEqual([expect.objectContaining({ kind: "transcript", text: "别的稿成片。" })]);
-    expect(JSON.stringify(s.context.firsthand)).not.toContain("别的稿成片");
+    const s = await executeDraft({ action: "start", inspiration: "用了 AI 反而更忙", _dataDir: dir, _host: "claude-code", _session: "s1" }) as { firsthand: Record<string, any> };
+    if (!s.firsthand) throw new Error(JSON.stringify(s));
+    expect(s.firsthand.voice_refs).toMatchObject({ source: "raw_fallback", label: expect.stringContaining("口吻参考，不是范文") });
+    expect(s.firsthand.voice_refs.refs).toEqual([expect.objectContaining({ kind: "transcript", text: "别的稿成片。" })]);
+    expect(JSON.stringify({ ...s.firsthand, voice_refs: undefined })).not.toContain("别的稿成片");
   });
 });

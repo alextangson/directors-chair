@@ -94,7 +94,11 @@ async function toolsFor(host: string) {
  * 2026-10-25 无字幕母版单独登记：autocrew_content 的 kind 加 clean_master、加 captions_off 参数（声明字幕轨已关），
  * kind 说明补一句；实测 33,920，上限从 33,900 提到 34,000。
  */
-export const BUDGET = { total: 34_000, perTool: 4_000, instructions: 1_500 };
+/*
+ * 2026-12-19 写稿 Harness v2：命名宿主不再列旧写稿链（workflow / scout / writer / review_desk / playbook），新增 autocrew_benchmark，
+ * initialize 的 instructions 重写成一条主线；实测 tools/list 23,852、instructions 457，上限从 34,000 / 1,500 收到 24,000 / 600 锁住瘦身。
+ */
+export const BUDGET = { total: 24_000, perTool: 4_000, instructions: 600 };
 
 describe("M7 预算：外部宿主看到的 tools/list 与 initialize", () => {
   it.each(["workbuddy", "claude-code"])("%s：总量、单个工具、instructions 都在预算内；超了列出谁超、多少字", async (host) => {
@@ -140,9 +144,9 @@ describe("M1 快照真的会拦住契约变化（评审 v1.3 P2）", () => {
 
 describe("长说明搬进按需资源", () => {
   it("每个工具的完整用法可按需读取（瘦身前的原文）", async () => {
-    const r = await handleMcpRequest({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri: `${TOOL_GUIDE_PREFIX}autocrew_writer` } }, access("workbuddy"));
+    const r = await handleMcpRequest({ jsonrpc: "2.0", id: 3, method: "resources/read", params: { uri: `${TOOL_GUIDE_PREFIX}autocrew_draft` } }, access("workbuddy"));
     const text = ((r!.result as { contents: Array<{ text: string }> }).contents[0].text);
-    expect(text).toContain("pack_status");
+    expect(text).toContain("prepare_final");
     expect(text.length).toBeGreaterThan(1000);
     const missing = await handleMcpRequest({ jsonrpc: "2.0", id: 4, method: "resources/read", params: { uri: `${TOOL_GUIDE_PREFIX}nope` } }, access("workbuddy"));
     expect(missing!.error).toBeDefined();
@@ -156,7 +160,8 @@ describe("长说明搬进按需资源", () => {
   it("评审 v1.3 P3：resources/list 列的是每个工具真实的完整用法 URI，没有字面占位", async () => {
     const r = await handleMcpRequest({ jsonrpc: "2.0", id: 7, method: "resources/list" }, access("workbuddy"));
     const uris = (r!.result as { resources: Array<{ uri: string }> }).resources.map((x) => x.uri);
-    expect(uris).toContain(`${TOOL_GUIDE_PREFIX}autocrew_writer`);
+    expect(uris).toContain(`${TOOL_GUIDE_PREFIX}autocrew_draft`);
+    expect(uris).not.toContain(`${TOOL_GUIDE_PREFIX}autocrew_writer`);
     expect(uris.some((u) => u.includes("<"))).toBe(false);
     const codex = await handleMcpRequest({ jsonrpc: "2.0", id: 8, method: "resources/list" }, access("codex"));
     expect((codex!.result as { resources: Array<{ uri: string }> }).resources.map((x) => x.uri)).toEqual(uris);

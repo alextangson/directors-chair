@@ -67,13 +67,13 @@ describe("derive：从审过的视频派生公众号文章", () => {
     expect(await run({ op: "derive", content_id: gone.id })).toMatchObject({ ok: false, code: "source_deleted" });
   });
 
-  it("派生两次是同一篇；跟源视频同一个选题；回下一步领写作包（带 content_id）", async () => {
+  it("派生两次是同一篇；跟源视频同一个选题；下一步统一指 autocrew_draft start（带 content_id）", async () => {
     const src = await legacySource();
     const a = await run({ op: "derive", content_id: src.id });
     const b = await run({ article: JSON.stringify({ op: "derive", content_id: src.id }) });
     expect(a).toMatchObject({ ok: true, created: true, platform: "wechat_mp" });
     expect(b).toMatchObject({ ok: true, created: false, content_id: a.content_id });
-    expect(a.next_action).toEqual({ tool: "autocrew_writer", params: { action: "pack", topic_id: "topic-1-abc", platform: "wechat_mp", content_id: a.content_id } });
+    expect(a.next_action).toEqual({ tool: "autocrew_draft", params: { action: "start", content_id: a.content_id } });
   });
 
   it("不是派生公众号文章的稿：其他 op 一律拒", async () => {

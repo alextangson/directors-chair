@@ -208,7 +208,7 @@ describe("executeGenerate", () => {
     const impl = vi.fn(makeGenerateImpl(GOOD_RESULT));
     for (const topic_id of [undefined, "", "   "]) {
       const res = await executeGenerate({ action: "script", topic: "AI技能", platform: "douyin", topic_id, _dataDir: slateDir }, { generateScriptImpl: impl });
-      expect(res).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "topic-meeting", tool: "autocrew_workflow" } });
+      expect(res).toMatchObject({ ok: false, code: "needs_founder_angle", next_action: { skill: "write-script", tool: "autocrew_draft", params: { action: "start" } } });
     }
     expect(impl).not.toHaveBeenCalled();
   });
@@ -233,21 +233,20 @@ describe("MCP 默认写作路径纠正", () => {
     expect(result).toMatchObject({
       ok: false, code: "host_writer_default",
       continue_params: { topic_id: "topic-existing", ...continuation },
-      next_action: { tool: "autocrew_workflow", params: { action: "prepare", topic_id: "topic-existing", ...continuation } },
+      next_action: { tool: "autocrew_draft", params: { action: "start", topic_id: "topic-existing", platform: request.platform } },
     });
     expect(generateScriptImpl).not.toHaveBeenCalled();
   });
 
-  it.each([undefined, "", "   "])("无 topic_id（%s）时给可执行的创建选题下一步，并保存后续参数", async (topicId) => {
+  it.each([undefined, "", "   "])("无 topic_id（%s）时指向 autocrew_draft start 带灵感，并保存后续参数", async (topicId) => {
     const generateScriptImpl = vi.fn(makeGenerateImpl(GOOD_RESULT));
     const result = await executeGenerate({ ...request, topic_id: topicId }, { generateScriptImpl });
     expect(result).toMatchObject({
       ok: false, code: "host_writer_default",
-      next_action: { tool: "autocrew_topic", params: { action: "create", title: request.topic, description: request.topic, tags: [] } },
+      next_action: { tool: "autocrew_draft", params: { action: "start", inspiration: request.topic, platform: request.platform } },
       continue_params: continuation,
-      note: expect.stringContaining("topic.id"),
     });
-    if (result.ok) throw new Error("应先建立选题");
+    if (result.ok) throw new Error("应先建稿");
     expect(result.continue_params).not.toHaveProperty("topic_id");
     expect(generateScriptImpl).not.toHaveBeenCalled();
   });
@@ -257,7 +256,7 @@ describe("MCP 默认写作路径纠正", () => {
     const result = await executeGenerate({ ...request, execution: "engine" }, { generateScriptImpl });
     expect(result).toMatchObject({
       ok: false, code: "topic_required", requested_execution: "engine",
-      next_action: { tool: "autocrew_topic", params: { action: "create", title: request.topic } },
+      next_action: { tool: "autocrew_draft", params: { action: "start", inspiration: request.topic } },
       continue_params: continuation,
     });
     expect(generateScriptImpl).not.toHaveBeenCalled();

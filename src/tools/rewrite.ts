@@ -188,8 +188,8 @@ export async function executeHostRewrite(params: Record<string, unknown>) {
   if (params.execution !== "engine" || params.save_as_draft === true) {
     return {
       ok: false, code: "writer_submission_required",
-      error: "平台改写也需由宿主按prepare/pack/submit完成。后台适配仅在用户明确要求execution=engine时提供未审建议，不能直接保存为正式稿。",
-      next_action: { tool: "autocrew_workflow", action: "prepare", message: "读取原稿，保留事实和声音；按目标平台独立prepare，原稿可作为research_mode=provided材料，再经writer交稿。" },
+      error: "平台改写也需由宿主走 autocrew_draft 完成。后台适配仅在用户明确要求execution=engine时提供未审建议，不能直接保存为正式稿。",
+      next_action: { tool: "autocrew_draft", params: { action: "start", ...(typeof params.target_platform === "string" ? { platform: params.target_platform } : {}) }, message: "读取原稿，保留事实和声音；按目标平台用 autocrew_draft start 建稿（inspiration 写清改写自哪篇），原稿作材料，再 save。" },
     };
   }
   const result = await executeRewrite(params);

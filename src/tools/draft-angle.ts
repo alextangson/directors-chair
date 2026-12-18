@@ -1,25 +1,18 @@
 /**
- * autocrew_draft angle：记创始人选定的立意与体裁，同时锁住这篇的依据（spec 2026-10-15 §15.5、§15.9）：
- * 手册那一版、立意卡上实际引用的范文 {id, version}、「写法」那一版。续写和改稿都按锁住的取，中途升级也不换。
- * - 同一体裁重新出立意：已锁的全部保留，不重新抽。
- * - 换体裁：手册和范文一起重新选（要带新体裁预览过的 exemplars）。
- * - 范文库上线前的旧立意（没锁范文）同体裁重出：照旧方式续写，不补塞范文。
- * 重出立意会清掉开头的选择：主线变了，开头要重新磨。
+ * autocrew_draft angle（Harness v2 §3 第 3 项；Codex #9）：记创始人选定的观点卡（含开头 15 秒和 1–16 行推进骨架）。
+ * 不再锁 5 体裁手册、不再锁范文；genre 只是自由标签。
+ * 选题上的 founderAngle 只由这个选题的第一篇稿写：派生稿、同选题已有别的真稿时，立意只记在这篇上，不覆写共享选题。
+ * 可选 expected_angle_version：读到的立意版本和现在对不上就拒（防两个会话互相盖立意）。
  */
-import { getTopic, saveTopic, type Content, type ContentTx } from "../storage/local-store.js";
+import { getTopic, listContents, saveTopic, type Content, type ContentTx } from "../storage/local-store.js";
 import { isRealDraft } from "../storage/first-body-guard.js";
 import { recordFounderAngle } from "../modules/research/angle-gate.js";
 import { currentVersion, workbenchUrl, type DraftAngle } from "../modules/draft/draft-types.js";
-import { GENRE_HINT, pinnedPlaybook } from "../modules/playbook/read.js";
-import { loadManifest, entryOf } from "../modules/playbook/store.js";
-import { isPlaybookId, PLAYBOOK_IDS, type PlaybookId, type PlaybookPin } from "../modules/playbook/types.js";
-import { missingExemplarRefs, previewExemplars, validatePins } from "../modules/exemplar/select.js";
-import { pinMethod } from "../modules/exemplar/method.js";
-import type { ExemplarPin } from "../modules/exemplar/types.js";
 import { fail, withVersion } from "./draft-version.js";
 import { normalizeChain, type DraftArgs } from "./draft-args.js";
 
 type R = Record<string, unknown>;
+export const CHAIN_MAX = 16;
 
 async function topicFor(c: Content, tx: ContentTx, dataDir?: string) {
   const existing = c.topicId ? await getTopic(c.topicId, dataDir) : null;
@@ -30,77 +23,72 @@ async function topicFor(c: Content, tx: ContentTx, dataDir?: string) {
 }
 
 function angleRefusal(a: DraftArgs, chain: string[] | null): R | null {
-  const missing = [["main_line", a.mainLine], ["for_whom", a.forWhom], ["opening", a.opening], ["why_viral", a.whyViral], ["founder_words", a.founderWords], ["genre", a.genre]].filter(([, v]) => !v).map(([k]) => k);
-  if (missing.length) return fail("bad_param", `angle 缺：${missing.join("、")}。founder_words 照抄创始人选立意时的原话（说「你定」就记「你定」）；${GENRE_HINT}`, missing.includes("genre") ? { genres: [...PLAYBOOK_IDS] } : {});
-  if (!isPlaybookId(a.genre)) return fail("bad_genre", `不认识的体裁：${a.genre}。${GENRE_HINT}`, { genres: [...PLAYBOOK_IDS] });
-  if (!chain || chain.length < 4 || chain.length > 6) return fail("bad_param", `chain 要 4–6 行论证链，现在是 ${chain?.length ?? 0} 行`);
-  if (typeof a.exemplars === "string") return fail("bad_param", a.exemplars);
+  const missing = [["main_line", a.mainLine], ["for_whom", a.forWhom], ["opening", a.opening], ["why_viral", a.whyViral], ["founder_words", a.founderWords]].filter(([, v]) => !v).map(([k]) => k);
+  if (missing.length) return fail("bad_param", `angle 缺：${missing.join("、")}。founder_words 照抄创始人选观点卡时的原话（说「你定」就记「你定」）`);
+  if (!chain) return fail("bad_param", "chain 要是 1–16 行的数组（观点链 / 问题链 / 故事节拍），解析不了");
+  if (chain.length < 1 || chain.length > CHAIN_MAX) return fail("bad_param", `chain 要 1–${CHAIN_MAX} 行，现在是 ${chain.length} 行`);
+  if (typeof a.benchmarkIds === "string") return fail("bad_param", a.benchmarkIds);
+  if (typeof a.memoryRefs === "string") return fail("bad_param", a.memoryRefs);
   return null;
 }
 
-interface Locks { exemplars?: ExemplarPin[]; exemplars_at?: string; method?: DraftAngle["method"]; note?: string }
-
-/** 这次立意该锁什么；返回 string = 拒绝原因 */
-async function locksFor(prev: DraftAngle | undefined, genre: PlaybookId, a: DraftArgs): Promise<Locks | string> {
-  const sameGenre = prev?.playbook?.id === genre;
-  if (sameGenre && prev?.exemplars) {
-    const changed = a.exemplars !== undefined && JSON.stringify(a.exemplars) !== JSON.stringify(prev.exemplars);
-    return { exemplars: prev.exemplars, exemplars_at: prev.exemplars_at, method: prev.method, ...(changed ? { note: "同一体裁重出立意：范文沿用之前锁的那几篇，没换成这次传的" } : {}) };
-  }
-  // 兼容路径看这篇已有的锁，不看这次传没传 exemplars：同体裁的旧稿一律照旧流程，不补锁范文和写法（§15.5）
-  if (sameGenre && prev && !prev.exemplars) return { note: "这篇的立意是范文库上线前出的：照旧方式续写，不补塞范文" };
-  const pins = a.exemplars as ExemplarPin[] | undefined;
-  if (pins === undefined) return `angle 要带 exemplars：先 exemplars{genre:"${genre}"} 预览范文，把立意卡上实际引用的 {id, version} 列表带上；本体裁无范文就传 []`;
-  const bad = await validatePins(pins, genre, a.dataDir);
-  if (bad) return bad;
-  const method = await pinMethod(a.dataDir);
-  return { exemplars: pins, exemplars_at: new Date().toISOString(), method: { version: method.version } };
+const topicAngleLocks = new Map<string, Promise<unknown>>();
+function withTopicAngleLock<T>(topicId: string, fn: () => Promise<T>): Promise<T> {
+  const prev = topicAngleLocks.get(topicId) ?? Promise.resolve();
+  const next = prev.then(fn, fn);
+  topicAngleLocks.set(topicId, next.catch(() => undefined));
+  return next;
 }
 
-async function playbookReceipt(pin: PlaybookPin, dataDir?: string): Promise<R> {
-  const book = await pinnedPlaybook(pin, dataDir);
-  try {
-    const missing = await missingExemplarRefs(book.text, dataDir);
-    return { playbook: book, ...(missing.length ? { playbook_missing_exemplars: missing } : {}) };
-  } catch (e) {
-    return { playbook: book, exemplars_error: `范文库读不了：${(e as Error).message}。如实告诉创始人` };
+/** 共享选题的 founderAngle 该不该由这篇写（B15）：派生稿不写；同选题已有别的真稿、或已有别的空白稿先占了共享立意时，不覆写 */
+async function ownsTopicAngle(c: Content, topic: { id: string; founderAngle?: { ownerContentId?: string } }, dataDir?: string): Promise<boolean> {
+  if (c.derivedFrom) return false;
+  // R2-S01：本稿就是现有共享立意的所有者时，允许继续更新共享立意（即使同选题已有其他空白稿各自记了稿内立意）
+  if (topic.founderAngle?.ownerContentId) return topic.founderAngle.ownerContentId === c.id;
+  for (const x of await listContents(dataDir)) {
+    if (x.id === c.id || x.topicId !== topic.id || x.deletedAt) continue;
+    if (await isRealDraft(x, dataDir)) return false;
+    if (x.draftPath?.angle?.founder_words?.trim()) return false;
   }
+  return true;
+}
+
+function buildAngle(a: DraftArgs, prev: DraftAngle | undefined, chain: string[]): DraftAngle {
+  const list = (v: DraftArgs["benchmarkIds"]) => (Array.isArray(v) && v.length ? v : undefined);
+  const extra = { genre: a.genre, pillar: a.pillar, goal: a.goal, chosen_option: a.chosenOption, benchmark_ids: list(a.benchmarkIds), memory_refs: list(a.memoryRefs) };
+  return {
+    version: (prev?.version ?? 0) + 1, main_line: a.mainLine!, for_whom: a.forWhom!, opening: a.opening!, why_viral: a.whyViral!, chain, founder_words: a.founderWords!,
+    ...Object.fromEntries(Object.entries(extra).filter(([, v]) => v !== undefined)), at: new Date().toISOString(),
+  };
 }
 
 export async function draftAngle(a: DraftArgs): Promise<R> {
   const chain = normalizeChain(a.chain);
   const refused = angleRefusal(a, chain);
   if (refused) return refused;
-  const genre = a.genre as PlaybookId;
-  const latest = entryOf(await loadManifest(a.dataDir), genre).current;
   return withVersion(a, async (c, tx) => {
     const prev = c.draftPath?.angle;
-    // 同一体裁重新出立意保留原来记下的版本；换了体裁（或旧立意没记版本）记当前版本（spec 2026-10-13 §9.4）
-    const playbook: PlaybookPin = prev?.playbook?.id === genre ? prev.playbook : { id: genre, version: latest };
-    const locks = await locksFor(prev, genre, a);
-    if (typeof locks === "string") return fail("bad_param", locks);
-    const receipt = await playbookReceipt(playbook, a.dataDir);
-    const topic = await topicFor(c, tx, a.dataDir);
-    if (!await recordFounderAngle(topic, a.mainLine!, a.founderWords!, a.dataDir)) return fail("angle_failed", "立意没记上：选题记录写不进去");
-    const version = (prev?.version ?? 0) + 1;
-    const { note, ...pinned } = locks;
-    const angle: DraftAngle = { version, main_line: a.mainLine!, for_whom: a.forWhom!, opening: a.opening!, why_viral: a.whyViral!, chain: chain!, founder_words: a.founderWords!, ...(a.chosenOption ? { chosen_option: a.chosenOption } : {}), playbook, ...pinned, at: new Date().toISOString() };
+    if (a.expectedAngleVersion !== undefined && a.expectedAngleVersion !== (prev?.version ?? 0)) {
+      return fail("angle_version_conflict", `你读到的立意是第 ${a.expectedAngleVersion} 版，现在是第 ${prev?.version ?? 0} 版（别的会话刚改过）：重新 start 看一眼再定`, { latest_angle: prev ?? null });
+    }
+    // 派生稿跟源视频的选题走：不建题、不换题、不写共享立意
+    const topic = c.derivedFrom ? null : await topicFor(c, tx, a.dataDir);
+    let shared = false;
+    if (topic) {
+      const ok = await withTopicAngleLock(topic.id, async () => {
+        const latestTopic = (await getTopic(topic.id, a.dataDir)) ?? topic;
+        shared = await ownsTopicAngle(c, latestTopic, a.dataDir);
+        if (!shared) return true;
+        return Boolean(await recordFounderAngle(latestTopic, a.mainLine!, a.founderWords!, a.dataDir, c.id));
+      });
+      if (!ok) return fail("angle_failed", "立意没记上：选题记录写不进去");
+    }
+    const angle = buildAngle(a, prev, chain!);
     await tx.write({ draftPath: { ...c.draftPath!, angle } });
     const hasBody = await isRealDraft(c, a.dataDir);
-    const next = hasBody ? "已经有正文：按新立意改正文再 save（开头三选一只在第一版之前做）" : angle.method ? "先磨开头：给创始人 3 个不同写法的前 15 秒，用 opening{candidates} 记下，他选了再写全文" : "按选定的立意、论证链和手册全文写全文，再 save";
-    return { ok: true, angle_version: version, version: currentVersion(c), ...receipt, exemplars: angle.exemplars ?? null, method_version: angle.method?.version ?? null,
-      ...(note ? { lock_note: note } : {}), workbench_url: workbenchUrl(c.id), next_action: { note: next } };
+    const next = hasBody ? "已经有正文：按新观点卡改正文再 save" : "按选定的观点卡（开头 15 秒 + 推进骨架）写全文，再 save";
+    return { ok: true, angle_version: angle.version, version: currentVersion(c), topic_angle_updated: shared,
+      ...(shared ? {} : { topic_angle_note: c.derivedFrom ? "派生稿：立意只记在这篇上，不改源选题" : "同选题已有别的稿：立意只记在这篇上，不覆写选题上的立意" }),
+      workbench_url: workbenchUrl(c.id), next_action: { note: next } };
   });
-}
-
-/** exemplars{genre, content_id?}：出立意卡前按候选体裁预览范文全文（只读，§15.9）。读不了是可见错误，不当成空库 */
-export async function draftExemplars(a: DraftArgs): Promise<R> {
-  if (!a.genre) return fail("bad_param", `exemplars 要带 genre：${GENRE_HINT}`, { genres: [...PLAYBOOK_IDS] });
-  if (!isPlaybookId(a.genre)) return fail("bad_genre", `不认识的体裁：${a.genre}。${GENRE_HINT}`, { genres: [...PLAYBOOK_IDS] });
-  try {
-    const p = await previewExemplars(a.genre, a.contentId, a.dataDir);
-    return { ok: true, ...p, next_action: { note: "学结构、节奏、钩子的位置，不抄句子不借题材。立意卡上写明借哪篇的哪一招、放在第几秒；选卡后 angle 带上卡上实际引用的 exemplars:[{id, version}]（没有就 []）" } };
-  } catch (e) {
-    return fail("exemplars_unreadable", `范文库读不了：${(e as Error).message}。停下告诉创始人，别当成没有范文往下写`);
-  }
 }

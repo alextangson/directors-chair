@@ -6,7 +6,8 @@
 import { fetchExternalPage, type ExternalPage } from "../inbox/fetch-external.js";
 import { normalizeWhitespace, quoteCorpus } from "../research/research-broker.js";
 import { restoreEvidenceLedger, type EvidenceLedgerSnapshot, type LedgerEntry } from "../research/evidence-ledger.js";
-import { contentTransaction } from "../../storage/local-store.js";
+import { contentTransaction, LOCAL_HOST } from "../../storage/local-store.js";
+import { assertClaimToken } from "../../storage/claims.js";
 
 type Fetch = (url: string) => Promise<ExternalPage>;
 let fetchOverride: Fetch | undefined;
@@ -20,9 +21,10 @@ function nextEvidenceId(entries: readonly LedgerEntry[]): string {
   return `ev-d${max + 1}`;
 }
 
-export type VerifyResult = { ok: true; evidence_id: string; duplicate: boolean; final_url: string } | { ok: false; code: string; error: string };
+export type VerifyResult = { ok: true; evidence_id: string; duplicate: boolean; final_url: string } | { ok: false; code: string; error: string; holder?: unknown };
+export interface VerifyAuth { host?: string; claimToken?: string }
 
-export async function verifyQuote(contentId: string, url: string, quote: string, claim: string | undefined, dataDir?: string): Promise<VerifyResult> {
+export async function verifyQuote(contentId: string, url: string, quote: string, claim: string | undefined, dataDir?: string, auth?: VerifyAuth): Promise<VerifyResult> {
   let page: ExternalPage;
   try { page = await (fetchOverride ?? ((u: string) => fetchExternalPage(u)))(url); }
   catch (err) { return { ok: false, code: "fetch_failed", error: `网页没抓下来：${err instanceof Error ? err.message : String(err)}` }; }
@@ -35,10 +37,14 @@ export async function verifyQuote(contentId: string, url: string, quote: string,
     return { ok: false, code: "quote_not_found", error: `这段在 ${page.finalUrl} 的正文里找不到：从原网页逐字复制一段 15–60 字的原句，不能转述或改写` };
   }
   const sourceUrl = page.finalUrl || url;
-  // 台账读-改-写在稿件写锁里完成，两次同时登记不会互相覆盖
+  // 台账读-改-写在稿件写锁里完成，两次同时登记不会互相覆盖；B16：锁内复核活写手认领
   return contentTransaction(contentId, dataDir, async (tx) => {
     const content = await tx.read();
     if (!content) return { ok: false, code: "not_found", error: `稿件不存在：${contentId}` };
+    if (auth?.host && content.claim?.employee === "writer" && content.claim.host !== LOCAL_HOST) {
+      const gate = assertClaimToken(content, auth.host, auth.claimToken);
+      if (!gate.ok) return { ok: false, code: gate.code, error: gate.error, holder: gate.holder };
+    }
     const ledger = restoreEvidenceLedger(content.evidenceLedger ?? EMPTY);
     const same = ledger.entries().find((e) => e.sourceUrl === sourceUrl && e.quote === plain);
     if (same) return { ok: true, evidence_id: same.id, duplicate: true, final_url: sourceUrl };

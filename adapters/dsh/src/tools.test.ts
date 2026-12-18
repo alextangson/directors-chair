@@ -48,6 +48,13 @@ describe("ToolRunner → dsh 工具桥", () => {
     }
   });
 
+  it("写稿走 autocrew_draft：退役的旧写稿链不放行（dsh 是命名宿主，放行了也会被 tool_retired 拒）", async () => {
+    const { RETIRED_WRITING_TOOLS } = await import("../../../mcp/host-policy.js");
+    const built = buildDshTools({ data_dir: DATA_DIR }).definitions.map((d) => d.name);
+    for (const name of RETIRED_WRITING_TOOLS) expect(PORTED_TOOLS).not.toContain(name);
+    for (const name of ["autocrew_draft", "autocrew_benchmark", "autocrew_insights"]) expect(built).toContain(name);
+  });
+
   it("参数 schema 是 lossless JSON —— TypeBox 的 symbol 必须被剥掉", () => {
     // dsh 注册表投影 schema 时见到 own symbol 会抛
     // 「parameters must be lossless JSON before schema projection」，

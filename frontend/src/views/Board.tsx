@@ -16,7 +16,7 @@ export async function applyDrop(act: DropAction, item: BoardItem, openEditor: (i
   switch (act.kind) {
     case "open": return openEditor(item.id);
     case "undo": return runUndo(act.undo, item, reload);
-    case "approve": return approveDraft(item, reload);
+    case "approve": return approveDraft(item, reload, openEditor);
     case "back": return confirmBackMove(item, act.move, reload);
     case "publish": {
       if (!item.platform) return toast("这条没定平台，在卡片上对应平台点「已经发出去了」");
@@ -74,10 +74,16 @@ export async function runStart(topicId: string, openEditor: (id: string) => void
  * 拖「写稿中 → 待录制」= 认稿：走「等你拍板」的单一入口，带看板载入时那一版稿的代次；
  * 别的会话改过正文就拒「稿子刚改过，重新看一眼」（整分支审 4 P1）
  */
-export async function approveDraft(item: BoardItem, reload: () => Promise<void>): Promise<void> {
+export async function approveDraft(item: BoardItem, reload: () => Promise<void>, openEditor?: (id: string) => void): Promise<void> {
   try {
     if (!item.draftRef) { toast("稿子刚改过，重新看一眼"); return; }
     const r = await decideItem({ content_id: item.id, item_id: item.draftRef.item_id, gen: item.draftRef.gen, action: "approve_script" });
+    const bodyCode = !r.ok && r.body && typeof r.body === "object" && "code" in r.body ? (r.body as { code?: unknown }).code : undefined;
+    if (!r.ok && (bodyCode === "workbench_finalize_required" || r.error.includes("工作台定稿"))) {
+      toast(r.error);
+      openEditor?.(item.id);
+      return;
+    }
     toast(r.ok ? "已认稿" : r.error);
   } finally { await reload(); }
 }

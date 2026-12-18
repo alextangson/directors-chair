@@ -224,30 +224,22 @@ autocrew host dsh
 
 ### 宿主写稿
 
-新稿从 `autocrew_workflow prepare` 开始，先复用或建立选题，保留完整 `requirements`。按返回动作领取 `autocrew_scout` 任务，由当前宿主完成取材、四个研究视角、综合和不同立意；产品保存阶段结果并核验抓取页中的逐字引文。用户看到材料、缺口和候选理由后选角，已有明确 `direction` 则直接沿用。
+全平台写稿（含视频派生的公众号）走 `autocrew_draft`，照 `write-script` 技能：`start` 建稿或接手 → 宿主自己调研并用 `verify_quote` 逐字核引文 → 创始人选立意与体裁，`angle` 照抄他的原话 → `save`（带 `base_version`）存一版、按意见改 → `prepare_final` 出出处清单，创始人在工作台点「定了」。对标爆款查 `autocrew_benchmark`；选题用 `topic-scout` 技能。
 
-宿主用自己的搜索工具找网址，再调 `scout read_page` 抓取；导演椅不做搜索，不需要任何搜索 key。无法抓取的材料明确记作离线未核验声明，不伪装成已验证来源。研究阶段交给宿主执行，不能轮询等待不存在的后台研究模型。
+旧写稿链（`autocrew_workflow` / `autocrew_scout` / `autocrew_writer` / `autocrew_review_desk` / `autocrew_playbook`）已对 MCP 宿主退役：不列出，硬调回 `tool_retired` 并指向 `autocrew_draft`。工作台与 CLI 内部仍保留它们，旧稿页面照常可读。
 
-研究与方向就绪后领取 `autocrew_writer pack`，它默认只整理已有资料，不读后台模型配置或自动补证。当前宿主写作并 `submit`，默认 `review=host`；收到 `awaiting_host_review` 后用 `autocrew_review_desk pack/submit` 领取和提交宿主审稿结果，最后用 `submit_status` 核对状态。单宿主自审标记 `host_self_review` / `host_self_reviewed`；另一宿主审阅也不会自动证明独立性。保存、自审、作者认可和发布必须分别说明。
+MCP 初始化自带流程说明，亦可读取 `autocrew://writing-guide`。只有明确选择 `execution=engine` 的后台代写或已授权的无人值守任务才用额外模型 API；普通 MCP 不要求配置 `engine.json`。`content save` 仅用于 `source=manual_import` 加 `import_reason` 的已有稿件导入，不能绕过 `autocrew_draft`。图像与视频使用各自服务额度。
 
-MCP 初始化自带流程说明，亦可读取 `autocrew://writing-guide` 或使用 `write_content` prompt，无需依赖宿主发现仓库技能。已有材料须明确 `research_mode=provided` 并提供 `research`；用户明确不需研究才用 `skip` 和 `research_reason`。批量与平台适配也逐篇走完整链路。
-
-只有明确选择 `execution=engine` 的后台代写、`review=engine` 的后台审稿或已授权的无人值守任务才用额外模型 API。普通 MCP 不要求配置 `engine.json`。`review=none` 必须披露未审；`content save` 仅用于 `source=manual_import` 加 `import_reason` 的已有稿件导入，不能绕过生成稿检查。图像与视频使用各自服务额度。
-
-`audience_review` 按实际审阅结果解释读者可能停留或流失的位置；未点评或画像不足时说明限制。宿主模拟受众不是实际读者测试，不会让另一个后台模型自动重写正文。完整边界见 [宿主驱动的 MCP 写作](docs/2026-09-22-host-driven-mcp.md)。
-
-`autocrew_editorial profile` 读取档案，`update_profile` 保存用户已确认的定位、受众、表达与样本。用户反馈先 `inspect` 取得当前 `draft_hash`，再通过 `feedback` 保存原话与稳定 `event_id`：默认只影响本篇，用户明确的长期要求才进入平台或跨平台声音规则。用户的采纳评价和模型审稿分别记录。应用反馈修改已有稿时，writer pack 带原 content_id 和 force:true，保留同一稿件。纯 MCP 不需要编辑本地档案文件或用初始化调用校准。
+`autocrew_editorial profile` 读取档案，`update_profile` 保存用户已确认的定位、受众、表达与样本。用户反馈先 `inspect` 取得当前 `draft_hash`，再通过 `feedback` 保存原话与稳定 `event_id`：默认只影响本篇，用户明确的长期要求才进入平台或跨平台声音规则。用户的采纳评价和模型审稿分别记录。应用反馈修改已有稿时，`autocrew_draft start{content_id}` 接手同一稿件再 `save`。纯 MCP 不需要编辑本地档案文件或用初始化调用校准。
 
 写作相关技能按职责使用：
 
 | 环节 | 技能 |
 | --- | --- |
 | 定位与声音 | `onboarding`、`style-calibration` |
-| 找题与备料 | `topic-ideas`、`schedule-meeting`（排期会）、`topic-meeting`（选题会）、`research` |
-| 编排与写稿 | `write-script`（抖音口播）、`spawn-writer`、`spawn-batch-writer`、`video-session`（一条视频从头到尾） |
-| 改写与把关 | `platform-rewrite`、`humanizer-zh`、`content-review` |
+| 找题 | `topic-scout` |
+| 写稿 | `write-script`（全平台）、`video-session`（一条视频从头到尾） |
 | 剪辑与封面（Codex） | `personal-ip-video-loop`、`cover-generator` |
-| 用户反馈 | `memory-distill` |
 | 发布 | `pre-publish`、`publish-content`、`manage-pipeline` |
 
 这些技能是操作指引，不意味着同名独立 agent 已经运行。实际分工由工具的任务、材料包、审稿结果和交接记录证明。

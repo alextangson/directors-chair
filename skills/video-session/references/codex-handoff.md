@@ -25,4 +25,4 @@ Claude 只写文案，出图、制作、发布由 Claude 派给 Codex（模型�
 - 英文版成片（前台）：`autocrew_content` 的 en_edition `status` / `dub` / `set_placements` / `captions`、`record`、`mark_ready`，照[英文版制作做法](en-edition-recipe.md)。
 - 发布：`autocrew_publish`（`check` / `activities` / `activity_record` / `ego_lite_prepare` / `wechat_mp_draft`；不用 `confirm_published`）、`autocrew_content record kind:publish`、wechat_article 的发布类 op（`push_draft` / `begin_editor` / `final_check` / `mark_editor_done` / `record_*` / `publish_status`）、en_edition `final_check`，照 publish-content 技能；任务里创始人的原话是本次发布授权。
 
-写稿、审稿、改标题和文案、替创始人批准（`autocrew_writer`、`autocrew_review_desk`、`autocrew_editorial`、`autocrew_review_inbox decide`、`set_script` / `set_titles` / `choose_title` / `video_kit`）始终不归 Codex；共用文件夹不扩大这些权限。
+写稿、审稿、改标题和文案、替创始人批准（`autocrew_draft`、`autocrew_editorial`、`autocrew_review_inbox decide`、`set_script` / `set_titles` / `choose_title` / `video_kit`）始终不归 Codex；共用文件夹不扩大这些权限。

@@ -526,7 +526,7 @@ describe("MCP content storage cannot bypass writer submission", () => {
     const sibling = await saveContent({ _provenance: HUMAN_WRITE, title: "已有稿件", body: "原文", topicId: topic.id, platform: "douyin" }, testDir);
     for (const extra of [{}, { source: "manual_import", import_reason: " " }]) {
       const result = await run({ action: "create_variant", topicId: topic.id, platform: "wechat_mp", body: "宿主刚生成的新稿", ...extra });
-      expect(result).toMatchObject({ ok: false, code: "writer_submission_required" });
+      expect(result).toMatchObject({ ok: false, code: "writer_submission_required", next_action: { tool: "autocrew_draft", params: { action: "start", topic_id: topic.id, platform: "wechat_mp" } } });
     }
     expect(await listContents(testDir)).toHaveLength(1);
     expect(await getContent(sibling.id, testDir)).toEqual(sibling);
@@ -568,7 +568,7 @@ describe("MCP content storage cannot bypass writer submission", () => {
     if (!("content" in placeholder) || !placeholder.content) throw new Error("missing content");
     const before = await getContent(placeholder.content.id, testDir);
     const result = await run({ action: "update", id: placeholder.content.id, title: "绕过的新标题", body: "刚生成的新稿" });
-    expect(result).toMatchObject({ ok: false, code: "writer_submission_required" });
+    expect(result).toMatchObject({ ok: false, code: "writer_submission_required", next_action: { tool: "autocrew_draft", params: { action: "start", content_id: placeholder.content.id } } });
     expect(await getContent(placeholder.content.id, testDir)).toEqual(before);
   });
 

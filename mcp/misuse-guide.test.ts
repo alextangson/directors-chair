@@ -5,7 +5,6 @@ import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { handleMcpRequest } from "./server.js";
 import { saveContent, saveTopic } from "../src/storage/local-store.js";
-import { founderAuthored } from "../src/modules/research/angle-gate.test-helper.js";
 import { HUMAN_WRITE } from "../src/storage/first-body-guard.js";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "misuse-"));
@@ -18,20 +17,16 @@ let topicId = "";
 let contentId = "";
 beforeAll(async () => {
   topicId = (await saveTopic({ title: "t", description: "d", tags: [] }, dir)).id;
-  await founderAuthored(dir, topicId);
   contentId = (await saveContent({ _provenance: HUMAN_WRITE, title: "x", body: "", platform: "douyin", topicId, status: "drafting" } as never, dir)).id;
 });
 afterAll(() => fs.rmSync(dir, { recursive: true, force: true }));
 
 describe("M2 漏了步骤 → 报错 + next_action 指向正确动作", () => {
   it.each([
-    ["writer submit 没领包", "autocrew_writer", () => ({ action: "submit", content_id: contentId, body: "正文", title: "x" }), "autocrew_writer", "pack"],
-    ["review_desk submit 没写完稿", "autocrew_review_desk", () => ({ action: "submit", content_id: contentId, review_pack_id: "nope", attempt: 1, issues: [] }), "autocrew_writer", "pack"],
-    ["select_angle 还没有简报", "autocrew_workflow", () => ({ action: "select_angle", topic_id: topicId, angle_id: "angle-1", founder_words: "就这张" }), "autocrew_workflow", "prepare"],
-    ["scout 没带 task_id", "autocrew_scout", () => ({ action: "perspective", topic_id: topicId, payload: {} }), "autocrew_scout", "prepare"],
-    ["scout read_page 没带 perspective", "autocrew_scout", () => ({ action: "read_page", topic_id: topicId, task_id: "x", url: "https://example.com" }), "autocrew_scout", undefined],
-    ["content save 直接存 AI 新稿", "autocrew_content", () => ({ action: "save", title: "新稿", body: "AI 写的", platform: "douyin" }), "autocrew_workflow", undefined],
-    ["writer pack 没调研", "autocrew_writer", () => ({ action: "pack", topic_id: topicId, platform: "douyin" }), "autocrew_workflow", "prepare"],
+    ["draft save 没带 content_id", "autocrew_draft", () => ({ action: "save", base_version: 0, body: "这是一段足够长的正文，用来确认缺 content_id 时会被指回 start 建稿或接手。".repeat(3) }), "autocrew_draft", "start"],
+    ["draft angle 没带 base_version", "autocrew_draft", () => ({ action: "angle", content_id: contentId, main_line: "判断", for_whom: "老板", opening: "开头", why_viral: "因为", chain: ["一"], founder_words: "就这个" }), "autocrew_draft", "start"],
+    ["draft 接手不存在的稿", "autocrew_draft", () => ({ action: "start", content_id: "nope-404" }), "autocrew_draft", "start"],
+    ["content save 直接存 AI 新稿", "autocrew_content", () => ({ action: "save", title: "新稿", body: "AI 写的", platform: "douyin" }), undefined, undefined],
     ["editorial feedback 没确认", "autocrew_editorial", () => ({ action: "feedback", content_id: contentId, draft_hash: "h", event_id: "e1", feedback: "改短" }), "autocrew_editorial", undefined],
     ["video register 参数不全", "autocrew_video", () => ({ action: "register", content_id: contentId }), "autocrew_video", "status"],
     ["公众号发布没过检查", "autocrew_publish", () => ({ action: "wechat_mp_draft", content_id: contentId }), "autocrew_pre_publish", "check"],
@@ -39,7 +34,9 @@ describe("M2 漏了步骤 → 报错 + next_action 指向正确动作", () => {
     const r = await call(tool, args());
     expect(r.ok).toBe(false);
     const next = r.next_action as { tool?: string; params?: { action?: string } };
-    expect(next?.tool).toBe(nextTool);
+    expect(next).toBeDefined();
+    // content save 的拒绝由工具自己带 next_action（src/tools/content-save.ts），这里只锁「拒了且有路可走」
+    if (nextTool) expect(next.tool).toBe(nextTool);
     if (nextAction) expect(next.params?.action).toBe(nextAction);
   });
 });

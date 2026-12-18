@@ -62,10 +62,4 @@ describe("写法补丁合进技能后自动生效", () => {
     expect((await readPromotions(dir))[0].status).toBe("approved_pending_release");
   });
 
-  it("仓库技能文件里带着 10-22 合入的三份补丁的标记", async () => {
-    const skill = await fs.readFile(SKILL_FILE, "utf8");
-    for (const id of ["wp-a93c383e-795c-479a-9d6d-67aeaedf4071", "wp-6a124dd8-b134-4aa2-b4d1-0cc53f7bd45f", "wp-152207bd-5827-4793-833e-c4effe56e965"])
-      expect(releaseEvidence({ id, text: "不在技能里的原文" } as Promotion, skill)).toBe("marker");
-    expect(releaseEvidence({ id: "wp-d1a146f1-8a8c-4bf9-a12f-53857b7a791d", text: "段和段要接上" } as Promotion, skill)).toBeNull();
-  });
 });

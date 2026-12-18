@@ -30,7 +30,7 @@ let f: Fixture;
 beforeEach(async () => { f = await makeFixture(); });
 afterEach(async () => { await dropFixture(f); });
 
-const NEEDS = { ok: false, code: "needs_founder_angle", next_action: { skill: "topic-meeting", tool: "autocrew_workflow" } };
+const NEEDS = { ok: false, code: "needs_founder_angle", next_action: { skill: "write-script", tool: "autocrew_draft", params: { action: "start" } } };
 
 const CARD: AngleCardV3 = {
   cardVersion: 3, id: "angle-1", angle: "算一笔维护账", thesis: "省下的编码时间被维护成本吃回去了", evidenceLevel: "grounded",

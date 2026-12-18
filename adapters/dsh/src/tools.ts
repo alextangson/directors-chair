@@ -45,17 +45,15 @@ export const PORTED_TOOLS: readonly string[] = [
   "autocrew_generate",
   "autocrew_style",
   "autocrew_editorial",
-  "autocrew_scout",
-  "autocrew_review_desk",
-  // 审 → 改 → 发布前门禁
+  // 审 → 发布前门禁（autocrew_humanize / autocrew_rewrite 随旧写稿链退役，不再放行给命名宿主）
   "autocrew_review",
-  "autocrew_humanize",
-  "autocrew_rewrite",
   "autocrew_pre_publish",
-  // 一站式流程：research / status / select_angle / write / draft / doctor
-  "autocrew_workflow",
-  // 宿主写稿（P3 §5）：领包 → 补证 → 交稿过同一套门禁。dsh 里的模型自己动笔时用它
-  "autocrew_writer",
+  // 写稿 Harness v2（2026-12-19）：start → verify_quote → angle → save → prepare_final。
+  // 旧链 workflow/scout/writer/review_desk/playbook 对命名宿主已退役，不再放行
+  "autocrew_draft",
+  // 对标爆款库与账号洞察（start 返回的 dossier 从这里来）
+  "autocrew_benchmark",
+  "autocrew_insights",
   // 待办桌与认领（P3 §6）：dsh 只跑写作线，所以这里能看到的是 writer 那张桌
   "autocrew_desk",
 ];

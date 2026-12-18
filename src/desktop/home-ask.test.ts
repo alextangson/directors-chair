@@ -25,9 +25,9 @@ beforeEach(async () => {
 afterEach(async () => { await fsp.rm(dir, { recursive: true, force: true }); });
 
 describe("指令", () => {
-  it("账号洞察走 autocrew_insights prepare / submit；排期会走 schedule-meeting + meeting_brief；复盘带 content_id 和 calib_retro", () => {
+  it("账号洞察走 autocrew_insights prepare / submit；排期会走 topic-scout + meeting_brief；复盘带 content_id 和 calib_retro", () => {
     expect(insightsPrompt()).toMatch(/autocrew_insights[\s\S]*prepare[\s\S]*submit/);
-    expect(meetingPrompt()).toMatch(/schedule-meeting[\s\S]*meeting_brief/);
+    expect(meetingPrompt()).toMatch(/topic-scout[\s\S]*meeting_brief/);
     const r = retroPrompt("刚发那条", "content-1-a");
     for (const s of ["content-1-a", "autocrew_content summary", "calib_status", "calib_retro"]) expect(r).toContain(s);
     for (const p of [insightsPrompt(), meetingPrompt(), r]) expect(p).toContain("不编数字");

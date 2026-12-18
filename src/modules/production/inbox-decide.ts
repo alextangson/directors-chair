@@ -13,6 +13,7 @@ import { withArticleLock } from "../wechat-article/package.js";
 import { enScriptApproveGate, isEnEdition, recordEnScriptApproval } from "../en-edition/review.js";
 import { withEnLock } from "../en-edition/script.js";
 import { approveEnPackage, reviseEnPackage } from "../en-edition/package.js";
+import { workbenchUrl } from "../draft/draft-types.js";
 import path from "node:path";
 import fs from "node:fs/promises";
 import { provenanceFields } from "./decision-provenance.js";
@@ -152,6 +153,8 @@ async function scriptDecision(ctx: Ctx, approve: boolean): Promise<Result> {
   if (isDerivedArticle(c)) return withArticleLock(c.id, () => approveScript(ctx, String(ctx.item.detail.package_hash ?? "")));
   // 英文版：批的是给他看的那份双语脚本（Phase 3），同样在锁里核、批、记
   if (isEnEdition(c)) return withEnLock(c.id, () => approveScript(ctx, String(ctx.item.detail.package_hash ?? ""), "en"));
+  // 普通薄路径稿（B01）：必须走工作台定稿（落 draftFinal、citations.json 与记忆勾选），看板拖动和聊天都不得绕过
+  if (c.draftPath) return { ...fail("workbench_finalize_required", "这篇稿要在工作台定稿（含出处清单与记忆勾选），请打开稿件页点「定稿」"), workbench_url: workbenchUrl(c.id) };
   return approveScript(ctx, null);
 }
 
@@ -163,7 +166,10 @@ async function approveScript(ctx: Ctx, expectedPackage: string | null, kind: "ar
   // 写锁内再核一次正文：就是创始人看着的那一版（代次里的正文哈希）
   // 页面交来的是它屏幕上那份正文的哈希（整分支审 5 P1）；没带就用代次对上那一刻读到的正文
   const shown = str(ctx.params.expected_body_hash);
-  const t = await executeContentSave({ _dataDir: ctx.dataDir, action: "transition", id: c.id, target_status: "approved", from_status: "draft_ready", force: true, expected_body_hash: shown || bodyHash(c.body) }, { founderDecision: true }) as Result;
+  const t = await executeContentSave(
+    { _dataDir: ctx.dataDir, action: "transition", id: c.id, target_status: "approved", from_status: "draft_ready", force: true, expected_body_hash: shown || bodyHash(c.body) },
+    { founderDecision: true, ...(article?.ok ? { trustedApproval: "package_approval" as const } : {}) },
+  ) as Result;
   if (!t.ok) return fail("transition_failed", String(t.error ?? "认稿没成"));
   if (article?.ok) {
     if (kind === "article") await recordArticleApproval(c.id, article as Extract<GateResult, { ok: true }>, ctx.dataDir);

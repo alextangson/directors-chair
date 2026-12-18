@@ -3,7 +3,6 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { pickOpening } from "../../tools/draft-test-helpers.js";
 import { executeDraft } from "../../tools/draft.js";
 import { executeContentSave } from "../../tools/content-save.js";
 import { ensureClaim } from "../../storage/claims.js";
@@ -14,7 +13,7 @@ import "../production/service.js";
 
 let dir: string;
 const BODY = "你是不是也觉得用了 AI 以后反而更忙了？省下来的时间，被你自己又填满了。有份调查问了不少职场人，很多人每天用 AI 写周报。可周报写得快了，会却变多了。所以真正要管的不是工具，是你的日程。今天就试一件事：把省下来的那段时间写进日历。";
-const ANGLE = { exemplars: [] as unknown[], main_line: "AI 省下的时间会被你自己填满", for_whom: "职场人", opening: "你是不是也觉得更忙了？", why_viral: "同题材播放第一", chain: ["一", "二", "三", "四"], founder_words: "就这个", genre: "ganhuo" };
+const ANGLE = { main_line: "AI 省下的时间会被你自己填满", for_whom: "职场人", opening: "你是不是也觉得更忙了？", why_viral: "同题材播放第一", chain: ["一", "二", "三", "四"], founder_words: "就这个", genre: "ganhuo" };
 const run = (action: string, args: Record<string, unknown> = {}) => executeDraft({ action, ...args, _dataDir: dir, _host: "claude-code", _session: "s1" });
 const ipc = (ch: "script:finalize" | "script:final_get", payload: Record<string, unknown>, authMethod: "session" | "bearer" = "session") =>
   buildIpcHandlers()[ch]({ ...payload, _dataDir: dir }, { authMethod }) as Promise<Record<string, unknown>>;
@@ -24,7 +23,6 @@ async function drafting(body = BODY, employee: "writer" | "cover" = "writer"): P
   const started = await run("start", { inspiration: "AI 越用越忙" });
   const id = started.content_id as string;
   await run("angle", { content_id: id, base_version: 1, ...ANGLE });
-  await pickOpening(run, id, 1);
   const saved = await run("save", { content_id: id, base_version: 1, body });
   if (!saved.ok) throw new Error(JSON.stringify(saved));
   const claimed = await ensureClaim(id, { host: "claude-code", employee }, dir);
@@ -65,8 +63,10 @@ describe("script:finalize", () => {
   });
 
   it("清单对得上但有没出处的项：不拦，读回「还有 N 处」，定稿把它们记成未核验", async () => {
-    const { id } = await drafting(BODY.replace("可周报写得快了", "而且会议时间平均多了 25%。可周报写得快了"));
-    const prep = await run("prepare_final", { content_id: id, base_version: 2, citations: [] });
+    const { id, token } = await drafting(BODY.replace("可周报写得快了", "而且会议时间平均多了 25%。可周报写得快了"));
+    // AI 宿主占着写手认领：不带令牌被拒（Codex #9），带上才能出清单
+    expect(await run("prepare_final", { content_id: id, base_version: 2, citations: [] })).toMatchObject({ ok: false, code: "claim_held" });
+    const prep = await run("prepare_final", { content_id: id, base_version: 2, citations: [], claim_token: token });
     expect(prep).toMatchObject({ ok: true, unsourced: 1 });
     expect((await ipc("script:final_get", { id })).data).toMatchObject({ gaps: { kind: "unsourced", count: 1 } });
     const c = (await getContent(id, dir))!;

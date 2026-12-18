@@ -124,12 +124,12 @@ const UNKNOWN_PROVENANCE = "这次写正文没有标明来源（人手 / 导入 
  * `existing` 为 null = 新建稿件。
  */
 export async function guardFirstBody(
-  existing: Pick<Content, "deletedAt" | "status" | "body" | "versions" | "topicId" | "generatedPlaceholder"> | null,
+  existing: Pick<Content, "deletedAt" | "status" | "body" | "versions" | "topicId" | "generatedPlaceholder"> & { id?: string; draftPath?: Content["draftPath"] } | null,
   next: { body?: string; topicId?: string; generatedPlaceholder?: string },
   provenance: WriteProvenance | undefined,
   dataDir?: string,
 ): Promise<void> {
-  const { ANGLE_GATE_COPY, decisionRequestRefusal, newDraftAngleRefusal, topicHasDraft } = await import("../modules/research/angle-gate.js");
+  const { ANGLE_GATE_COPY, decisionRequestRefusal, meetingNext, newDraftAngleRefusal, topicHasDraft } = await import("../modules/research/angle-gate.js");
   const readFailed = (err: unknown) => new FirstBodyRefusedError({ ok: false, code: "angle_gate_read_failed", error: `${ANGLE_GATE_COPY.readFailed}（${err instanceof Error ? err.message : String(err)}）` });
   const topicId = next.topicId ?? existing?.topicId;
   try {
@@ -151,7 +151,7 @@ export async function guardFirstBody(
     } catch (err) { throw readFailed(err); }
   }
   if (!topicId) {
-    throw new FirstBodyRefusedError({ ok: false, code: "needs_founder_angle", error: ANGLE_GATE_COPY.noTopic, next_action: { skill: "topic-meeting", tool: "autocrew_workflow", params: { action: "prepare" } } });
+    throw new FirstBodyRefusedError({ ok: false, code: "needs_founder_angle", error: ANGLE_GATE_COPY.noTopic, next_action: meetingNext() });
   }
   // 选题已有别的真稿：这不是选题的第一篇（存量、真稿的平台变体），不再看角度元数据
   let hasDraft: boolean;
@@ -159,6 +159,14 @@ export async function guardFirstBody(
   if (hasDraft) return;
   const refused = await newDraftAngleRefusal(topicId, dataDir);
   if (refused) throw new FirstBodyRefusedError(refused);
+  // B15：同选题存在多篇空白稿（例如抖音稿 A 已占共享选题立意，公众号稿 B 拥有自己经创始人确认的 draftPath.angle），
+  // 允许 B 按自己的立意落首稿，避免共享 founderAngle 只容得下一篇
+  const ownAngle = existing?.draftPath?.angle;
+  if (ownAngle?.founder_words?.trim() && ownAngle.main_line?.trim() && provenance.request?.direction?.trim() === ownAngle.main_line.trim()) {
+    const { getTopicStrict } = await import("./local-store.js");
+    const topic = await getTopicStrict(topicId, dataDir).catch(() => null);
+    if (topic?.founderAngle?.ownerContentId && existing?.id && topic.founderAngle.ownerContentId !== existing.id) return;
+  }
   // 冻结的请求（写作包 / 生成请求 / 重写合并后的请求）要对得上创始人「最新」的决定
   const mismatch = await decisionRequestRefusal(topicId, provenance.request, dataDir);
   if (mismatch) throw new FirstBodyRefusedError(mismatch);

@@ -72,9 +72,9 @@ describe("口吻参考入库", () => {
   it("start：有成片转写就用它（标「创始人成片转写，不是范文」），不进 firsthand", async () => {
     await files();
     await importVoiceFiles([path.join(dir, "src")], dir);
-    const s = await executeDraft({ action: "start", inspiration: "用了 AI 反而更忙", _dataDir: dir, _host: "claude-code", _session: "s1" }) as { context: Record<string, any> };
-    expect(s.context.voice_refs).toMatchObject({ source: "library", label: "口吻参考：创始人成片转写，不是范文" });
-    expect(s.context.voice_refs.refs).toHaveLength(2);
-    expect(JSON.stringify(s.context.firsthand)).not.toContain("对话框");
+    const s = await executeDraft({ action: "start", inspiration: "用了 AI 反而更忙", _dataDir: dir, _host: "claude-code", _session: "s1" }) as { firsthand: Record<string, any> };
+    expect(s.firsthand.voice_refs).toMatchObject({ source: "library", label: "口吻参考：创始人成片转写，不是范文" });
+    expect(s.firsthand.voice_refs.refs).toHaveLength(2);
+    expect(JSON.stringify({ ...s.firsthand, voice_refs: undefined })).not.toContain("对话框");
   });
 });

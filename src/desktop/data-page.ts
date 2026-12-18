@@ -3,11 +3,14 @@
  * 月份切换、中位数、加粗都是前端对这份数据的纯计算（views/data-lib.ts）。
  */
 import { listContents, type Content } from "../storage/local-store.js";
-import { firstPublishTime, readPublishRecord, type PublishRecord } from "../storage/publish-record.js";
+import { readPublishRecord, type PublishRecord } from "../storage/publish-record.js";
 import { listOutcomes } from "../modules/flywheel/outcome-store.js";
+import type { PerformanceOutcome } from "../modules/flywheel/outcome-schema.js";
+import { reviewedRow } from "../modules/insights/metric-review.js";
 import { readDecisions } from "../modules/flywheel/outcome-links.js";
 import { readManual, type ManualData } from "../modules/flywheel/data-manual.js";
-import { buildWorks, shanghaiDay, type ContentRef, type DataRow } from "../modules/flywheel/data-rows.js";
+import type { ContentRef, DataRow } from "../modules/flywheel/data-rows.js";
+import { contentRef, worksFromOutcomes } from "../modules/flywheel/work-metrics.js";
 import { buildRows } from "../modules/flywheel/data-assemble.js";
 import { loadProfile } from "../modules/profile/creator-profile.js";
 import { findCover } from "../modules/flywheel/data-covers.js";
@@ -17,7 +20,6 @@ import { platformsWhere } from "../modules/publish/platform-caps.js";
 /** 默认列（§39）：有数据回流的中文视频平台，按能力表顺序（抖音、视频号、小红书、B站）；YouTube / X 不回流不出列 */
 export const DEFAULT_COLUMNS: string[] = platformsWhere((c) => c.kind === "video" && c.language === "zh" && c.metrics !== "unsupported");
 const PUBLISH_STATUSES = new Set(["publish_ready", "publishing", "published"]);
-const LIVE_STATES = new Set(["public", "manual", "overdue"]);
 /** 「下一条」：定时了还没到 / 到点了还没确认公开 / 审核中 */
 const PENDING_STATES = new Set(["scheduled", "overdue", "reviewing"]);
 
@@ -43,15 +45,6 @@ export interface DataPage {
   upcoming: Upcoming | null;
   /** 手填的后台数、支柱、每周线索（§L） */
   manual: ManualData;
-}
-
-function contentRef(c: Content, record: PublishRecord | null): ContentRef {
-  const platforms = record && record.kind !== "none" ? record.platforms.map((p) => ({
-    platform: p.platform, title: p.title ?? null, postId: p.postId ?? null,
-    day: shanghaiDay(p.time), published: LIVE_STATES.has(p.state),
-  })) : [];
-  const first = record ? firstPublishTime(record) : null;
-  return { id: c.id, title: c.title, day: shanghaiDay(c.publishedAt ?? first), platforms };
 }
 
 /** 列：账号在画像里登记的平台里，默认四个短视频平台按固定顺序；画像里别的平台有数据才加列 */
@@ -95,16 +88,18 @@ export function pickUpcoming(items: Array<{ c: Content; record: PublishRecord | 
 
 /** 数据页的行（不含封面、列）：发布台的「比平时」也用这份，和数据页同一个定义（发布台 spec 吸收 1） */
 export async function dataRows(dataDir: string): Promise<DataRow[]> {
-  const [outcomes, contents, decisions] = await Promise.all([listOutcomes(dataDir), listContents(dataDir), readDecisions(dataDir)]);
+  const [rawOutcomes, contents, decisions] = await Promise.all([listOutcomes(dataDir), listContents(dataDir), readDecisions(dataDir)]);
+  const outcomes = rawOutcomes.map(reviewedRow).filter((o): o is PerformanceOutcome => o !== null);
   const refs: ContentRef[] = [];
   for (const c of contents) refs.push(contentRef(c, PUBLISH_STATUSES.has(c.status) ? await readPublishRecord(c.id, c.manualPublications, dataDir) : null));
-  return buildRows(buildWorks(outcomes.map((o) => ({ ...o, metrics: o.metrics as unknown as Record<string, number | null> }))), refs, decisions);
+  return buildRows(worksFromOutcomes(outcomes), refs, decisions);
 }
 
 export async function dataPage(dataDir: string): Promise<DataPage> {
-  const [outcomes, contents, decisions, profile, manual] = await Promise.all([
+  const [rawOutcomes, contents, decisions, profile, manual] = await Promise.all([
     listOutcomes(dataDir), listContents(dataDir), readDecisions(dataDir), loadProfile(dataDir).catch(() => null), readManual(dataDir),
   ]);
+  const outcomes = rawOutcomes.map(reviewedRow).filter((o): o is PerformanceOutcome => o !== null);
   const refs: ContentRef[] = [];
   const records: Array<{ c: Content; record: PublishRecord | null }> = [];
   for (const c of contents) {
@@ -112,7 +107,7 @@ export async function dataPage(dataDir: string): Promise<DataPage> {
     refs.push(contentRef(c, record));
     records.push({ c, record });
   }
-  const works = buildWorks(outcomes.map((o) => ({ ...o, metrics: o.metrics as unknown as Record<string, number | null> })));
+  const works = worksFromOutcomes(outcomes);
   const asOf = outcomes.map((o) => o.metricDate).sort().pop() ?? null;
   const sources = [...new Set(works.map((w) => w.snapshots[w.snapshots.length - 1].source))].sort();
   const rows = buildRows(works, refs, decisions);

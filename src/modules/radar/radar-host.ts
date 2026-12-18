@@ -25,6 +25,27 @@ import {
 } from "./pool-store.js";
 import type { FrozenRadarPool, RadarReceipt } from "./pool-store.js";
 import { loadProfile, goalSummary } from "../profile/creator-profile.js";
+import { readFounderMemory } from "../draft/founder-memory.js";
+import { buildAccountDossier, dossierHint } from "../draft/account-dossier.js";
+
+const AUDIENCE_HINT_MAX = 1500;
+
+/**
+ * 选题端的受众与方向信号（Harness v2 §4）：受众优先读活记忆 受众与获客.md，没有才用档案里的受众；
+ * 方向信号是精简版《账号成绩单》。读不了照实放进 warnings，不挡出池。
+ */
+async function radarSignals(fallbackAudience: string | undefined, dataDir?: string): Promise<Record<string, unknown>> {
+  const warnings: string[] = [];
+  let audience: string | undefined = fallbackAudience;
+  try {
+    const m = await readFounderMemory(dataDir);
+    if (m.audience && "text" in m.audience) audience = m.audience.text.slice(0, AUDIENCE_HINT_MAX);
+  } catch (e) { warnings.push(`受众与获客读不了：${e instanceof Error ? e.message : String(e)}`); }
+  let hint: Record<string, unknown> | undefined;
+  try { hint = dossierHint(await buildAccountDossier(dataDir)); }
+  catch (e) { warnings.push(`账号成绩单读不了：${e instanceof Error ? e.message : String(e)}`); }
+  return { ...(audience ? { audience } : {}), ...(hint ? { dossier_hint: hint } : {}), ...(warnings.length ? { signal_warnings: warnings } : {}) };
+}
 
 const NEXT_RADAR_POOL = { tool: "autocrew_topic", params: { action: "radar_pool" } };
 /** 占位超过这么久还没落定 = 占位进程已中断,池作废 */
@@ -93,13 +114,14 @@ export async function prepareRadarPool(dataDir?: string): Promise<Record<string,
     return { ok: true, pool_id: null, candidates: [], cache_fetched_at: built.cacheFetchedAt, message };
   }
   const goal = goalSummary(built.profile?.goal);
+  const signals = await radarSignals(built.audience, dataDir);
   return {
     ok: true,
     pool_id: pool.pool_id,
     reused,
     expires_at: pool.expires_at,
     cache_fetched_at: pool.cache_fetched_at,
-    creator: { positioning: built.industry, ...(built.audience ? { audience: built.audience } : {}), ...(goal ? { goal } : {}) },
+    creator: { positioning: built.industry, ...(goal ? { goal } : {}), ...signals },
     candidates: pool.candidates.map(toHostCandidate),
     rubric: RADAR_HOST_RUBRIC,
   };

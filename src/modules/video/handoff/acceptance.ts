@@ -74,23 +74,23 @@ export function acceptanceBlock(content: Content, confirmation?: AsIsConfirmatio
     // P6-e 行为 eval（handoff-blocks-issues 0/3）证明：「创作者点了采纳」这个 flag 由模型自填，
     // 3/3 都在用户没看到阻断前就替他点了。所以这里不再有采纳通道：改掉阻断、审到 accepted 才交。
     const blockers = content.review.issues.filter((i) => i.severity === "blocker");
-    return handoffFail("not_accepted", `审稿还有 ${blockers.length} 条阻断：改掉并重新审到 accepted 才能交剪辑。没有「就用这一版」的采纳通道（模型不能替创作者点）；创作者坚持用这一版，就把这 ${blockers.length} 条按核实结果处理后重新审稿——审稿如实标 host_self_review`, {
+    return handoffFail("not_accepted", `审稿还有 ${blockers.length} 条阻断：改掉后重新定稿才能交剪辑。没有「就用这一版」的采纳通道（模型不能替创作者点）；创作者坚持用这一版，就把这 ${blockers.length} 条按核实结果处理后重新定稿`, {
       review_status: "accepted_with_issues",
       blockers,
       next_action: {
-        tool: "autocrew_writer",
-        params: { action: "submit", content_id: content.id, revision_of: hash },
-        message: "把阻断逐条摆给创作者；按问题范围修订，用 submit{revision_of} 重交并重新审稿，审到 accepted 再来交接。别建议他去工作台点采纳——交接不看采纳。",
+        tool: "autocrew_draft",
+        params: { action: "save", content_id: content.id },
+        message: "把阻断逐条摆给创作者；按问题范围修订，用 autocrew_draft save（带 start 读到的 base_version）存新版，再 prepare_final 推给创始人在工作台点「定了」，定了再来交接。别建议他去工作台点采纳——交接不看采纳。",
       },
     });
   }
   const why = content.review?.status === "stale" ? "审稿之后稿子改过，那次结论作废了" : "这一版还没有通过审稿";
-  return handoffFail("not_accepted", `${why}：审稿结论为 accepted 的稿才能交剪辑`, {
+  return handoffFail("not_accepted", `${why}：审稿结论为 accepted 或创始人在工作台点了「定了」的稿才能交剪辑`, {
     review_status: content.review?.status ?? "none",
     next_action: {
-      tool: "autocrew_review_desk",
-      params: { action: "pack", content_id: content.id },
-      message: "先把当前稿审完（结论 accepted），再交剪辑。",
+      tool: "autocrew_draft",
+      params: { action: "prepare_final", content_id: content.id },
+      message: "先用 autocrew_draft prepare_final（带 start 读到的 base_version）把当前稿推到等认稿，创始人在工作台点「定了」后再交剪辑。",
     },
   });
 }

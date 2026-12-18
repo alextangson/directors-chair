@@ -5,11 +5,14 @@
  * 由现有的创始人流转写认稿决定（production-hooks），并在同一次落盘盖 draftFinal。
  */
 import { draftHash } from "../../storage/draft-hash.js";
-import { contentTransaction, getContent, getDataDir, LOCAL_HOST, transitionStatus, type Content } from "../../storage/local-store.js";
+import { getContent, getDataDir, LOCAL_HOST, transitionStatus, type Content } from "../../storage/local-store.js";
 import { restoreEvidenceLedger, type LedgerEntry } from "../research/evidence-ledger.js";
 import { CREATOR_EVIDENCE_ID, CREATOR_OPINION, KEPT_ENTRY_PREFIX, saveCoverage, validateCoverage, type Citation, type CitationCoverage } from "../video/handoff/project-evidence.js";
 import { factualSentences } from "../video/handoff/factual-sentences.js";
-import { bodyHash, currentVersion } from "./draft-types.js";
+import { bodyHash, currentVersion, summarizeTestReads } from "./draft-types.js";
+import { readReceipt } from "./memory-apply.js";
+import { attachBefore } from "./memory-before.js";
+import { applyAfterFinalize, freezeBeforeFinalize, memoryPrecheck, resumeAlreadyFinalized, type MemoryInput } from "./memory-finalize.js";
 import { loadChecklist, type ChecklistItem, type FinalChecklist } from "./draft-final.js";
 
 type R = Record<string, unknown>;
@@ -69,6 +72,12 @@ export function coverageProblems(c: Content, items: ChecklistItem[]): string[] {
 }
 
 async function checkReady(c: Content, checklist: FinalChecklist | null, hash: string, keep: string[]): Promise<R | null> {
+  // B02：派生稿必须走各自的整包审批（公众号 articleApproveGate / 英文版 enScriptApproveGate），绝不走单稿定稿
+  if (c.derivedFrom) {
+    return fail("derived_use_package_approval", c.derivedFrom.kind === "wechat_article"
+      ? "派生公众号文章请走图文整包审批（等你拍板里的认稿），不走单稿定稿"
+      : "派生稿件请走对应的整包审批，不走单稿定稿");
+  }
   if (!c.draftPath) return fail("not_draft_path", "这篇不是用 autocrew_draft 写的，按原来的认稿流程走");
   if (c.status !== "draft_ready") return fail("wrong_status", "稿子不在「等你认稿」：让 agent 先 prepare_final");
   if (!checklist) return fail("no_checklist", "还没有定稿清单：让 agent 先 prepare_final");
@@ -79,51 +88,75 @@ async function checkReady(c: Content, checklist: FinalChecklist | null, hash: st
   return null;
 }
 
-export async function finalizeByFounder(contentId: string, input: { draftHash: string; keep: string[] }, dataDir?: string): Promise<R> {
+export interface FounderFinalizeInput extends MemoryInput { draftHash: string; keep: string[] }
+
+export async function finalizeByFounder(contentId: string, input: FounderFinalizeInput, dataDir?: string): Promise<R> {
   const c = await getContent(contentId, dataDir);
   if (!c) return fail("not_found", `稿件不存在：${contentId}`);
-  if (c.status === "approved" && c.draftFinal?.draftHash === draftHash(c)) return { ok: true, already: true, status: "approved" };
+  if (c.derivedFrom) {
+    return fail("derived_use_package_approval", c.derivedFrom.kind === "wechat_article"
+      ? "派生公众号文章请走图文整包审批（等你拍板里的认稿），不走单稿定稿"
+      : "派生稿件请走对应的整包审批，不走单稿定稿");
+  }
   const checklist = await loadChecklist(contentId, dataDir);
-  const blocked = await checkReady(c, checklist, input.draftHash, input.keep);
+  if (c.status === "approved" && c.draftFinal?.draftHash === draftHash(c)) {
+    const res = await resumeAlreadyFinalized(contentId, input, dataDir);
+    const err = res.error as { code?: string; message?: string } | undefined;
+    if (err?.code === "authorized_set_mismatch" || err?.code === "not_authorized" || err?.code === "proposal_mismatch") {
+      return fail(err.code, err.message ?? "重复定稿不能更改已冻结的记忆授权");
+    }
+    return { ok: true, already: true, status: "approved", memory_result: res };
+  }
+  const blocked = (await checkReady(c, checklist, input.draftHash, input.keep)) ?? memoryPrecheck(c, checklist, input);
   if (blocked) return blocked;
   const kept = checklist!.items.filter((i) => i.status === "unsourced");
-  // 台账读-并-写在同一把单稿写锁里：期间别的写入（verify_quote 新登记的证据）不会被旧快照盖掉
-  const merged = await contentTransaction(c.id, dataDir, async (tx) => {
-    const cur = await tx.read();
-    if (!cur) return null;
-    const { entries, keptIds } = withKeptEntries(cur, kept);
-    const updated = await tx.write({ evidenceLedger: { ...(cur.evidenceLedger ?? { lookups: [], budget: { max: 0, used: 0 } }), entries } });
-    return updated ? { updated, entries, keptIds } : null;
-  });
-  if (!merged) return fail("not_found", `稿件不存在：${contentId}`);
-  const { updated, entries, keptIds } = merged;
-  const coverage: CitationCoverage = { draft_hash: draftHash(updated), citations: citationsFor(updated.body, checklist!.items, entries, keptIds), reviewed_by: "founder-workbench", reviewed_at: new Date().toISOString() };
-  try { await saveCoverage(updated, coverage, getDataDir(dataDir)); }
-  catch (err) { return fail("citations_invalid", `出处映射没写进去：${err instanceof Error ? err.message : String(err)}`); }
   const at = new Date().toISOString();
+  // B03/B04：清单复核、台账合并、citations.json 写入、记忆授权冻结、draftFinal 与状态推进全部在同一把单稿写锁内完成
   const moved = await transitionStatus(c.id, "approved", {
-    force: true, expectedStatus: "draft_ready", expectedDraft: { title: c.title, body: c.body, platform: c.platform },
+    force: true, trustedApproval: "workbench_finalize", expectedStatus: "draft_ready", expectedDraft: { title: c.title, body: c.body, platform: c.platform },
     decidedBy: "founder", host: LOCAL_HOST,
-    // 手册版本取锁里的那份：期间别的会话换了体裁，记的就是换后的
-    patch: (cur: Content) => ({ draftFinal: { draftHash: draftHash(c), finalizedAt: at, source: "founder-workbench", kept: kept.map((i) => i.id), ...(cur.draftPath?.angle?.playbook ? { playbook: cur.draftPath.angle.playbook } : {}) } }),
+    beforeCommit: async (cur) => {
+      const again = await loadChecklist(c.id, dataDir);
+      if (again?.draft_hash !== checklist!.draft_hash || again.prepared_at !== checklist!.prepared_at) {
+        return { ok: false, code: "stale_checklist", error: "刚才稿子或清单变过了：这个「定了」作废，刷新看一眼再点" };
+      }
+      const pre = memoryPrecheck(cur, again, input);
+      if (pre) return { ok: false, code: String(pre.code ?? "proposal_mismatch"), error: String(pre.error ?? "记忆提案校验失败") };
+      const { entries, keptIds } = withKeptEntries(cur, kept);
+      const nextLedger = { ...(cur.evidenceLedger ?? { lookups: [], budget: { max: 0, used: 0 } }), entries };
+      const simulated = { ...cur, evidenceLedger: nextLedger } as Content;
+      const coverage: CitationCoverage = { draft_hash: draftHash(simulated), citations: citationsFor(cur.body, again.items, entries, keptIds), reviewed_by: "founder-workbench", reviewed_at: at };
+      try { await saveCoverage(simulated, coverage, getDataDir(dataDir)); }
+      catch (err) { return { ok: false, code: "citations_invalid", error: `出处映射没写进去：${err instanceof Error ? err.message : String(err)}` }; }
+      const frozen = await freezeBeforeFinalize(cur, again, input, dataDir, at);
+      if (frozen) return { ok: false, code: String(frozen.code ?? "memory_freeze_failed"), error: String(frozen.error ?? "记忆授权冻结失败") };
+      return { ok: true, patch: { evidenceLedger: nextLedger } };
+    },
+    patch: (cur: Content) => ({ draftFinal: { draftHash: draftHash(cur), finalizedAt: at, source: "founder-workbench", kept: kept.map((i) => i.id), ...(cur.draftPath?.angle?.playbook ? { playbook: cur.draftPath.angle.playbook } : {}) } }),
   }, dataDir);
-  if (!moved.ok) return fail("transition_failed", moved.error ?? "没能推进到等 A-roll");
-  return { ok: true, status: "approved", kept: kept.length };
+  if (!moved.ok) return fail(moved.code ?? "transition_failed", moved.error ?? "没能推进到等 A-roll");
+  return { ok: true, status: "approved", kept: kept.length, memory_result: await applyAfterFinalize(contentId, input, dataDir) };
 }
 
 /** 工作台读的那一份：清单、是否还对得上当前稿、agent 附的审稿意见（按版本） */
-export async function finalPanel(contentId: string, dataDir?: string): Promise<R> {
+/** withBefore：只有工作台浏览器会话才附替换 / 删除条目的原文（创始人自己的记忆，不给宿主） */
+export async function finalPanel(contentId: string, dataDir?: string, opts: { withBefore?: boolean } = {}): Promise<R> {
   const c = await getContent(contentId, dataDir);
   if (!c?.draftPath) return { ok: true, data: null };
   const checklist = await loadChecklist(contentId, dataDir);
   const hash = draftHash(c);
+  const proposal = checklist?.memory_proposal;
+  const receipt = proposal ? await readReceipt(contentId, dataDir) : null;
   return {
     ok: true,
     data: {
       status: c.status, draft_hash: hash, version: currentVersion(c), review_notes: c.draftPath.reviewNotes ?? [],
       // 观众试读：current = 读的就是现在这版正文（hash 对得上）；失败 / 不支持照实给，前端不当「已审」
       test_reads: (c.draftPath.testReads ?? []).map((r) => ({ ...r, current: r.body_hash === bodyHash(c.body ?? "") })),
+      test_reads_summary: summarizeTestReads(c.draftPath.testReads, bodyHash(c.body ?? "")),
       checklist: checklist ? { ...checklist, current: checklist.draft_hash === hash } : null,
+      memory_proposal: proposal ? { proposal_hash: proposal.proposal_hash, items: opts.withBefore ? await attachBefore(proposal.items, dataDir) : proposal.items, warnings: proposal.warnings, current: proposal.draft_hash === hash } : null,
+      memory_receipt: receipt && proposal && receipt.proposal_hash === proposal.proposal_hash ? receipt : null,
       finalized: c.draftFinal ? { at: c.draftFinal.finalizedAt, current: c.draftFinal.draftHash === hash } : null,
     },
   };
