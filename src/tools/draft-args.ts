@@ -49,6 +49,9 @@ export interface DraftArgs {
   text?: string;
   exemplarId?: string;
   /** rival：取哪次比稿的状态；save.rival_pick：创始人盲选的结果（string = 解析不了的原因） */
+  compact?: boolean;
+  briefId?: string;
+  geminiModel?: string;
   rivalId?: string;
   rivalPick?: RivalPickInput | string;
 }
@@ -137,6 +140,9 @@ export function draftArgs(p: Record<string, unknown>): DraftArgs {
     cites: parseCites(p.cites),
     text: typeof p.text === "string" && p.text.trim() ? p.text : undefined,
     exemplarId: str(p.exemplar_id),
+    compact: p.context_mode === "compact",
+    geminiModel: p.gemini_model === undefined ? undefined : str(p.gemini_model) ?? "",
+    briefId: p.brief_id === undefined ? undefined : str(p.brief_id) ?? "",
     rivalId: str(p.rival_id),
     rivalPick: parseRivalPick(p.rival_pick),
   };

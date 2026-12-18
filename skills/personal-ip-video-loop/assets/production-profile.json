@@ -2,24 +2,20 @@
   "schema_version": 1,
   "workflow": "personal-ip-video-loop",
   "human_gates": [
-    "rough_cut",
-    "storyboard_and_generation",
-    "final_cut",
-    "paired_covers"
+    "cover_title",
+    "paired_covers",
+    "final_cut"
   ],
   "video": {
-    "provider": "fal.ai",
-    "model_family": "minimax/h3",
-    "resolution": "768P",
-    "effective_coverage_target": [
-      0.45,
-      0.55
-    ]
+    "editor": "chatcut",
+    "generation": "only_if_needed_and_authorized",
+    "provider": "gemini-api",
+    "model": "gemini-omni-1.2-flash"
   },
   "typography": {
     "preferred_family": "新青年体",
     "resolved_font_id": null,
-    "caption_editor": "jianying",
+    "caption_editor": "chatcut",
     "caption_fill": "#FFFFFF",
     "stroke_enabled": false,
     "stroke_width": 0,
@@ -39,7 +35,10 @@
     "instrumental": true,
     "vocals": false,
     "speech_priority": true,
-    "mix_verified": false
+    "mix_verified": false,
+    "provider": "gemini-api",
+    "model": "lyria-4",
+    "auto_continue": false
   },
   "covers": {
     "mode": "paired_draft",
@@ -61,21 +60,17 @@
   },
   "note": "Defaults are preferences, not spending/upload authorization. Resolve font, runtime and current provider schema before use.",
   "explainer": {
-    "style_id": "chatterfly-blueprint-paper-v001",
     "scope": "personal_ip_presentation_and_concept_diagrams",
-    "reference": "references/explainer-packaging.md",
-    "reference_image": "assets/chatterfly-explainer-reference.png",
-    "background": "blue_grid",
-    "cards": "cream_paper_with_restrained_orange_accents",
-    "layout": "script_specific_relationships",
-    "rendering": "deterministic_editable",
+    "reference": "references/edit-direction.md",
+    "design_implementation_owner": "current_host",
     "preserve_authentic_product_ui": true,
     "preserve_approved_3d_style": true,
-    "design_implementation_owner": "claude",
-    "model_required": "claude-opus-5-5",
-    "delegation_reference": "references/opus-motion-delegation.md",
-    "creative_direction": "technology_product_advertising_with_clear_causal_explanation",
     "reference_is_layout_template": false,
     "silent_model_fallback": false
-  }
+  },
+  "conditional_gates": [
+    "user_requested_milestones",
+    "additional_spend",
+    "publish_authorization"
+  ]
 }

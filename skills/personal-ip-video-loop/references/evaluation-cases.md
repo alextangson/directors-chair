@@ -4,6 +4,9 @@ Run Python unit tests in this Skill and minimax-h3-video-creator, lifecycle self
 
 | Input/failure | Required behavior | Evidence/check |
 |---|---|---|
+| Transcript reveals the thesis, speaker explains an exception | Ask for title text in chat immediately, keep editing without a reply, never imply approval of art or cut | cover-title.test.ts, review-preview.test.ts |
+| User supplies custom wording or revises an earlier pick | Preserve verbatim wording and explicit group labels. Do not apply a new choice to prior artwork | cover-title.test.ts |
+| Account slot taken or an upload already in progress | Suggest a free future time only for unsubmitted work. Check the original receipt and wait for hand-back if paused | test_schedule.py |
 | User directs work in ChatGPT/Codex; rough cut is complete in ChatCut | Deliver the matching review video inline and present the editable ChatCut project; do not launch Jianying | Inline media plus ChatCut project identity, playback, source-handle and caption evidence |
 | A rough cut, motion sample or final MP4 is ready; its local path contains spaces | Include native playable media or `![version](</absolute/path/video.mp4>)` in the reply; a plain file link or opened side panel alone fails delivery | Existing version-matched file and final-response media syntax |
 | Inline media is unsupported or visibly fails | Explain the observed limitation and provide a playable fallback; do not claim inline rendering succeeded or upload elsewhere without authorization | Actual host limitation or observed failure plus fallback |
@@ -39,9 +42,9 @@ Run Python unit tests in this Skill and minimax-h3-video-creator, lifecycle self
 | Subtitle template still has a per-character black stroke after shadow is enabled | Remove inherited stroke; do not call shadow alone a completed style change | Actual template/character styles and native pixels |
 | White caption becomes hard to read over a white product demo | Adjust soft shadow or safe placement; do not silently reintroduce outline or obscure a key button | Light-background and phone-size visual review |
 | User asks only to optimize skills | Update instructions/defaults; do not claim or perform retroactive draft restyling without edit scope | Changed-file scope and truthful handoff |
-| User requests future motion in the approved 2026-09-28 aesthetic | Supply actual approved frames and motion reference to Opus; retain restrained blue grid and causal clarity, let Opus design topic-specific layout and motion; no mandatory paper cards or kitchen template | Actual outgoing brief + reference manifest + rendered result |
+| User requests future motion in the approved 2026-09-28 aesthetic | Check approved frames and motion reference in the current session; retain restrained blue grid and causal clarity, let Opus design topic-specific layout and motion; no mandatory paper cards or kitchen template | Actual outgoing brief + reference manifest + rendered result |
 | User delegates future explainer motion to Opus 5.5 | Actually dispatch design and implementation to the verified model; collect video and editable source before integration, never silently substitute another model | Provider model receipt and real output files |
-| User rates a trial 60 and asks for technology-product-ad quality | Let Claude rethink focal hierarchy, composition and causal camera/object motion; preserve baseline, make a new comparison version, do not declare it approved based on a self-score | Baseline/new video and user review |
+| User rates a trial 60 and asks for technology-product-ad quality | Rethink focal hierarchy, composition and causal camera/object motion; preserve baseline, make a new comparison version, do not declare it approved based on a self-score | Baseline/new video and user review |
 | Several videos share the approved explainer style | Keep palette/type/material consistent but choose script-specific objects, topology and causal motion | Cross-video storyboard and motion review |
 | Approved reference screenshot has a subtitle border or player chrome | Do not copy player artifacts; explicit no-outline subtitle contract still wins | Native caption properties and composed frame |
 | Fifteen storyboard shots but only ten H3 outputs | Report ten provider videos and each deterministic/still fallback by real kind; do not say all shots were generated | Delivery receipt + project asset and timeline reconciliation |
@@ -85,3 +88,11 @@ Workflow tests use synthetic receipts and perform no browser or NAS deletion. Th
 
 - Timeline slivers=0, source and editor preview correct, but exported overlay disappears for 1–2 frames: classify as export-path mismatch, inspect actual consecutive output frames, and do not approve based on geometry or decoding alone.
 - A-B-A flash and a two-frame leak directly before a legitimate cut: source comparison must flag both. Intentional scene cuts and holds must not be automatically removed. Use temporal_source_check.py with synthetic and real export fixtures.
+
+## Character acting regressions
+
+- Pixel mascot jumps: preserve pixel lattice and face; use pose changes, anticipation, arc, contact and settle. Arbitrary squash of the pixel sprite fails.
+- Plush mascot brakes before a wall: show deceleration, planted contact, body follow-through and a held reaction. Constant-speed sliding plus an elastic wiggle does not satisfy this request.
+- A 0.6-second jump falls between six uniform samples: inspect dense frames and the actual clip; do not infer successful acting from the sheet or full decode.
+- User approves this acting improvement: carry the method into future character briefs; do not automatically rewrite every prior project or treat the message as final-cut/publishing approval.
+- Character-free diagram: do not introduce a mascot solely to use the twelve principles.

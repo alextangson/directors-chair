@@ -62,7 +62,7 @@ function Inline(p: { a: InboxAction; onSend: (note: string) => void; onCancel: (
   };
   return <div className="ri-inline">
     <textarea autoFocus value={note} placeholder={p.a.placeholder ?? "写一句"} onChange={(e) => { setNote(e.target.value); setErr(null); }}
-      onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === "Escape") p.onCancel(); }} />
+      onKeyDown={(e) => { if (e.nativeEvent.isComposing) return; if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } if (e.key === "Escape") p.onCancel(); }} />
     {err && <p className="ri-reason" role="alert">{err}</p>}
     <div className="ri-actions"><Button variant="primary" onClick={send}>发送</Button><Button variant="quiet" onClick={p.onCancel}>算了</Button></div>
   </div>;
@@ -72,6 +72,7 @@ function Inline(p: { a: InboxAction; onSend: (note: string) => void; onCancel: (
 export function Actions(p: { item: InboxItem; act: Act; extra?: () => Record<string, unknown>; only?: (a: InboxAction) => boolean; noEnter?: boolean }) {
   const [open, setOpen] = useState<InboxAction | null>(null);
   const list = p.item.actions.filter(p.only ?? (() => true));
+  const isTitle = p.item.type === "ask" && p.item.detail.kind === "封面标题";
   const run = (a: InboxAction, note?: string) => void p.act(a, { ...(p.extra?.() ?? {}), ...(note ? { note } : {}) });
   const register = useContext(PrimaryContext);
   const primary = !p.item.blocked_reason && !open ? list.find((a) => a.role === "primary" && a.note !== "required") : undefined;
@@ -88,9 +89,11 @@ export function Actions(p: { item: InboxItem; act: Act; extra?: () => Record<str
   const optionalAll = loud.filter((a) => a.note === "optional" && a.action !== "answer_ask" && !(p.item.blocked_reason && a.role === "primary"));
   const optional = optionalAll.length === 1 ? optionalAll : [];
   // 条件不够时：主按钮的位置写原因（不放灰按钮），次按钮照给（verifier 2a P2：「还要改…」要留着）
-  return <div className="ri-actions">
+  return <div className={isTitle ? "ri-actions ri-title-choices" : "ri-actions"}>
     {p.item.blocked_reason && <span className="ri-reason">{p.item.blocked_reason}</span>}
-    {loud.filter((a) => !(p.item.blocked_reason && a.role === "primary")).map((a, i) => <Button key={`${a.action}-${i}`} variant={variant(a.role)} onClick={() => click(a)}>{a.label}</Button>)}
+    {loud.filter((a) => !(p.item.blocked_reason && a.role === "primary")).map((a, i) => <Button key={`${a.action}-${i}`}
+      data-option={isTitle && a.action === "answer_ask" ? (a.params?.option_id === "custom" ? "✎" : String.fromCharCode(65+i)) : undefined}
+      variant={variant(a.role)} onClick={() => click(a)}>{a.label}</Button>)}
     {/* 可写可不写的动作：按钮照样一点就记；旁边一个安静的入口展开输入框（整分支审 15 P2） */}
     {(quiet.length > 0 || optional.length > 0) && <span className="ri-quiet-slot">
       {optional.map((a, i) => <Button key={`${a.action}-o${i}`} variant="quiet" onClick={() => setOpen(a)}>{takesUrl(a) ? "填作品链接…" : "补一句…"}</Button>)}
@@ -148,12 +151,13 @@ function AskBody(p: { item: InboxItem; act: Act }) {
   return <>
     <Props rows={[["稿子", p.item.title], ["谁问的", p.item.waiting?.label ?? ""], ["问的时候", relativeLabel(p.item.since)]]} />
     <p className="ri-question">{String(d.question ?? "")}</p>
+    {d.kind === "封面标题" && <p className="ri-note">这次只定封面上的字。剪辑会继续，横竖封面和成片各自送审。</p>}
     {Boolean(d.storyboard_fact_id) && <p><Button variant="secondary" onClick={() => void openStoryboard(cid, String(d.storyboard_fact_id))}>在浏览器里打开分镜</Button></p>}
     {d.attachments_changed ? <p className="ri-warn">附件变过，请重新发请示：问你的那份已经不是现在盘上的这份了</p>
       : atts.map((a) => <div key={a.index} className="ri-preview">{a.html ? <p className="ri-note">{a.name}：网页附件请到项目文件夹里用浏览器打开</p> : media(a)}</div>)}
     {talk && <textarea className="ri-textline" autoFocus value={note} onChange={(e) => setNote(e.target.value)} placeholder="比如：就这样，但配乐再轻一点" />}
     <Actions item={p.item} act={p.act} extra={() => (note.trim() ? { note: note.trim() } : {})} />
-    {!talk && !p.item.blocked_reason && !d.attachments_changed && <Button variant="quiet" onClick={() => setTalk(true)}>说一句…</Button>}
+    {!talk && d.kind !== "封面标题" && !p.item.blocked_reason && !d.attachments_changed && <Button variant="quiet" onClick={() => setTalk(true)}>说一句…</Button>}
   </>;
 }
 
@@ -236,7 +240,7 @@ export function ReviewPanel(p: { item: InboxItem; act: Act; gone: boolean; onClo
     : it.type === "ask" ? AskBody : it.type === "sliver" ? SliverBody : it.type === "publish_check" ? CheckBody : it.type === "publish_claim" ? ClaimBody : Generic;
   return <aside className={"ri-peek" + (derived ? " ri-peek-wide" : "")} role="dialog" aria-label={it.summary}>
     <div className="ri-peek-top"><Button variant="quiet" onClick={p.onClose}>关闭</Button></div>
-    <h2>{derived ? `${it.detail.derived === "en_edition" ? "英文稿" : "公众号稿"}写好了，过一眼` : plainWords(it.summary)}</h2>
+    <h2>{it.type === "ask" && it.detail.kind === "封面标题" ? "确认封面文字" : derived ? `${it.detail.derived === "en_edition" ? "英文稿" : "公众号稿"}写好了，过一眼` : plainWords(it.summary)}</h2>
     {p.gone ? <p className="ri-note" role="status">已在别处处理</p> : <Body key={`${it.item_id}:${it.gen}`} item={it} act={p.act} />}
   </aside>;
 }

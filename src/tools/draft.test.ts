@@ -355,3 +355,51 @@ describe("Codex 审 main...HEAD（10-04 跟进）回归", () => {
     expect(note).not.toContain("点「定了」");
   });
 });
+
+describe("writing without a rival draft", () => {
+  it("hydrates an on-disk, verified brief before any body, never auto-saves, and keeps full context on demand", async () => {
+    const s = await started();
+    const args = { content_id: s.id, base_version: s.version };
+    expect(await run("writing_brief", args)).toMatchObject({ ok: false, code: "needs_angle" });
+    const card = await run("angle", { ...args, ...ANGLE, context_mode: "compact" });
+    expect(card).toMatchObject({ ok: true, playbook: { id: ANGLE.genre } });
+    expect(card.playbook).not.toHaveProperty("text");
+    expect(await run("writing_brief", args)).toMatchObject({ ok: false, code: "needs_opening" });
+    await pickOpening(run, s.id, s.version);
+    const compact = await run("start", { content_id: s.id, context_mode: "compact" });
+    const full = await run("start", { content_id: s.id });
+    expect(compact.progress).toMatchObject({ has_body: false, version: s.version, needs_opening: false });
+    expect(JSON.stringify(compact).length).toBeLessThan(JSON.stringify(full).length);
+    expect(full.progress).toHaveProperty("method.text");
+    const first = await run("writing_brief", { ...args, note: "约 2 分钟" });
+    expect(first).toMatchObject({ ok: true, model_invoked: false });
+    const text = await fs.readFile(first.path as string, "utf8");
+    expect(text).toContain("约 2 分钟");
+    expect(text).not.toContain("约 0 字");
+    expect(text).toContain("上周我省下了三个小时，下周又全没了。");
+    expect((await getContent(s.id, dir))?.body).toBe("");
+    expect(await run("writing_brief", { ...args, note: "约 2 分钟" })).toMatchObject({ path: first.path, sha256: first.sha256 });
+    expect((await run("verify_quote", { content_id: s.id, url: URL, quote: PAGE })).ok).toBe(true);
+    expect(await run("save", { ...args, brief_id: first.brief_id, body: BODY })).toMatchObject({ ok: false, code: "brief_changed" });
+    const latest = await run("writing_brief", args);
+    expect(await fs.readFile(latest.path as string, "utf8")).toContain(PAGE);
+    for (const gemini_model of ["", 123, "unknown", ["gemini-4-neon"]]) {
+      expect(await run("save", { ...args, brief_id: latest.brief_id, gemini_model, body: BODY })).toMatchObject({ ok: false, code: "bad_param" });
+    }
+    expect(await run("save", { ...args, gemini_model: "gemini-4-neon", body: BODY })).toMatchObject({ ok: false, code: "bad_param" });
+    expect(await run("save", { ...args, brief_id: latest.brief_id, gemini_model: "gemini-4-neon", body: BODY })).toMatchObject({ ok: true });
+    expect((await getContent(s.id, dir))?.writtenBy).toEqual({ kind: "engine", provider: "gemini", model: "gemini-4-neon" });
+    expect(await run("writing_brief", { ...args, base_version: s.version + 1 })).toMatchObject({ ok: false, code: "has_body" });
+    expect((await getContent(s.id, dir))?.draftPath?.rivals).toBeUndefined();
+  });
+  it("rejects a stale brief after the author changes the angle without changing body version", async () => {
+    const s = await angled();
+    const args = { content_id: s.id, base_version: s.version };
+    const brief = await run("writing_brief", args);
+    expect(brief.ok).toBe(true);
+    expect((await run("angle", { ...args, ...ANGLE, main_line: "新的主线" })).ok).toBe(true);
+    await pickOpening(run, s.id, s.version);
+    expect(await run("save", { ...args, body: BODY, brief_id: brief.brief_id })).toMatchObject({ ok: false, code: "brief_changed" });
+    expect((await getContent(s.id, dir))?.body).toBe("");
+  });
+});

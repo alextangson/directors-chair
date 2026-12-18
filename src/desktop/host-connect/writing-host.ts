@@ -1,7 +1,7 @@
 /**
  * 默认写稿 AI（spec 2026-10-15 §B1）：存 `<本机状态目录>/writing-host.json`。
  * 只认「接上了、能写稿」的宿主（令牌 + 配置条目 + 上一次核对能连上 + host-policy 允许写）。
- * 选哪个：这一次点名的 > 存下的默认 > 只接了一个就是它（接了几个没定默认 → 按 Claude、Codex、WorkBuddy 的顺序取第一个）。
+ * 选哪个：这一次点名的 > 存下的默认 > 只接了一个就是它（接了几个没定默认 → 按 Codex、Claude、WorkBuddy 的顺序取第一个）。
  * 存下的默认后来断开 / 卸载 → default_gone，不悄悄换人。
  */
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import path from "node:path";
 import { getHostStateDir } from "../../storage/storage-roots.js";
 import { listHostTokens } from "../host-tokens.js";
 import { hostCanWrite } from "../../../mcp/host-policy.js";
-import { CONNECT_HOSTS, HOST_LABEL, TOKEN_HOST, hasEntry, parseConnectHost, type ConnectHost } from "./detect.js";
+import { HOST_LABEL, TOKEN_HOST, hasEntry, parseConnectHost, type ConnectHost } from "./detect.js";
 import type { HostEnv } from "./env.js";
 import { readVerifyState } from "./verify-state.js";
 
@@ -37,7 +37,8 @@ export function writeWritingHost(host: ConnectHost, dataDir?: string, now = new 
 export function connectedWriters(env: HostEnv): ConnectHost[] {
   const tokens = new Set(listHostTokens(env.dataDir).map((t) => t.host));
   const verify = readVerifyState(env.dataDir);
-  return CONNECT_HOSTS.filter((h) => tokens.has(TOKEN_HOST[h]) && hasEntry(h, env) && verify[h]?.verified === true && hostCanWrite(TOKEN_HOST[h]));
+  const order: ConnectHost[] = ["codex", "claude", "workbuddy"];
+  return order.filter((h) => tokens.has(TOKEN_HOST[h]) && hasEntry(h, env) && verify[h]?.verified === true && hostCanWrite(TOKEN_HOST[h]));
 }
 
 export interface HostRef { host: ConnectHost; label: string }

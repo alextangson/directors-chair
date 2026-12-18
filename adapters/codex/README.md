@@ -13,7 +13,7 @@ npx autocrew connect codex
 ```
 
 它发 `~/.autocrew/tokens/codex.token`，再用 `codex mcp add autocrew --env AUTOCREW_HOST=codex -- <node> <仓库>/bin/autocrew.mjs mcp`
-登记成 stdio 转发器（改配置前先备份 `config.toml`），最后核对真连上。也可以在工作台「设置 · 接入更多 · 宿主」里点「接上」。
+登记成 stdio 转发器（改配置前先备份 `config.toml`），最后核对真连上。也可以在工作台「设置 → 管理连接」里点「接上」。
 **令牌值永远不进 Codex 配置也不出现在输出里**，转发器自己读令牌文件。
 
 断开 = `npx autocrew disconnect codex`（删条目 + 撤令牌），下一次调用立刻被拒。
@@ -29,16 +29,15 @@ npx autocrew connect codex
 Codex 端会看到连接失败或 401。这是对的——AutoCrew 的所有写入口都经守护进程一个进程，
 不会有第二个进程偷偷起来写盘。先 `npm start`，再重试。
 
-## 2. 装人设
+## 2. 日常创作与可选岗位
 
-三份人设在这个目录里。Codex 写稿、审稿、剪辑、发布准备都能做；审片、认稿、选封面、「我发了」只有创始人在工作台点。
-「Claude 写、Codex 剪」只是创始人的习惯，不是规则：
+连接 Codex 会接入视频会话、写稿、剪辑、封面和发布五个技能。优先在同一会话按当前阶段取材料。已有明确分工或旧交接项目才需要下面的岗位说明。
 
-| 文件 | 岗位 | 干什么 |
-|---|---|---|
-| `AGENTS.editor-writer.md` | 总编辑 + 写手 | 领写作包写稿、审稿（2026-10-02 起 codex 与 claude-code 能力一样，`mcp/host-policy.ts` 不再按宿主分工） |
-| `AGENTS.cover.md` | 封面师 | 做封面；也可以在 `personal-ip-video-loop` 里用 Codex 内置生图做，随 `register` 一起登记 |
-| `AGENTS.editor.md` | 剪辑师 | 待办桌认领 → 开工转写 → 选段门 → 素材规划门 → 成片审核门（三道门都由创作者点头） |
+| 文件 | 用途 |
+|---|---|
+| `AGENTS.editor-writer.md` | 口播用 Gemini 主笔，其他平台和旧稿按原写作接口 |
+| `AGENTS.cover.md` | 根据已确认的标题做横竖封面，保持本人身份和文字 |
+| `AGENTS.editor.md` | 先核项目，转录后请本人定封面字，剪辑继续 |
 
 Codex 读工作目录（及其上层）的 `AGENTS.md`。把人设写进去：
 
@@ -61,28 +60,21 @@ npx autocrew host codex --dir ~/work/autocrew-edit --role editor       # 剪辑�
 
 也可以直接手抄：把对应文件的内容贴进你自己的 `AGENTS.md`。
 
-三个岗位建议各用一个工作目录。同一个会话既写稿又做封面又剪片，模型会在几套硬约束之间打架
-（写手那套要求「先看 status」，封面师那套要求「只出 3:4 / 4:3」，
-剪辑师那套要求「三道门都等创作者点头」），而且待办桌的认领会互相踩。
+## 3. 个人 IP 口播
 
-## 3. 一轮长什么样
+在 [视频会话](../../skills/video-session/SKILL.md) 按当前阶段继续。先看 `autocrew_content summary`，只读本次操作需要的内容。其他平台按 `autocrew://writing-guide` 处理。
 
-**写稿**：`autocrew_desk inbox writer` → `claim` → `autocrew_workflow prepare`
-→ `autocrew_scout prepare/pack` → 宿主查资料、交研究视角、综合与候选 → 创作者选角
-→ `select_angle` → `autocrew_writer pack` / `pack_status` → 宿主写 → `submit review=host`
-→ `autocrew_review_desk pack/submit` → `submit_status` 核对 → `release`。
+```text
+选立意、开头 → Gemini 写稿 → 本人定稿 → 转录、提炼主旨
+                                         ├─ 本人定字 → 选横竖封面 ─┐
+                                         └─ 继续剪辑 → 本人审片 ───┴─ 登记 → 核排期和授权
+```
 
-普通 MCP 全程不需要 engine 配置。宿主可自行搜索后用 scout read_page 直接抓网址；scout search 与图像、视频生成仍用独立服务额度。后台模型仅用于明确选择的 engine 或无人值守任务。单宿主审稿标记 host_self_review，不能当成独立评审或作者认可。
+确认只覆盖本人实际选择的内容。服务未支持专用标题卡时按[旧版兼容](../../skills/personal-ip-video-loop/references/decisions.md)在聊天里问。本人已在聊天里明确决定的事项，按原话与同一版本入库。报错要说明哪些尚未同步，不能代批。发布任务恢复先核实原回执。
 
-**封面**：读本期定稿/SRT（有匹配 AutoCrew 记录则读取）→ Codex 内置生图，使用订阅额度、目标 Image 2.5 → 3:4 三案 → 从同母本编辑延展 4:3 → 审核与本地交付。独立流程逐版审核，整片 `paired_draft` 两张一起审核。订阅路线不要求现金预算；只有明确选择另计费 API 才核对价格/费用上限并使用 AutoCrew 生成动作。入库按真实能力另行登记，需要写入案卷才 claim/release；未入库不得声称已在案卷中。
+### 其他平台
 
-**剪辑**：`autocrew_desk inbox editor` → `claim` → `autocrew_video status` → `start`
-→ 轮询到选段门 → `transcript` 摆建议给创作者 → `cut_confirm`
-→ 轮询到素材规划门 → `editor_plan` 逐条问 → `editor_confirm`
-→ 轮询到审片门 → 创作者看片并在工作台点通过（宿主报 `review approve` 会被拒；有意见用 `review revise` 替创作者打回）→ `release`。
-
-仅对工具返回的在途任务按建议间隔查询，例如备料、转写、渲染或显式后台审稿。宿主研究与 awaiting_host_review 需要你执行对应任务，不能空等轮询。内置生图按宿主工具合同等待，不虚构 AutoCrew 任务 ID。
-轮询之间该干别的就去干，不要原地空转。
+用 `autocrew_workflow prepare` 领取任务。当前宿主找来源，交 `autocrew_scout` 读取原文、核对引语。本人选定立意后按写作包交稿。收到 `awaiting_host_review` 时，由当前宿主审阅这版稿并提交 `autocrew_review_desk submit`。自行审阅如实标注 `host_self_review`。作者认可和发布授权分别记录。
 
 ## 4. 两个宿主同时干活
 
@@ -101,5 +93,5 @@ npx autocrew host codex --dir ~/work/autocrew-edit --role editor       # 剪辑�
 - 令牌是本机全能凭证：一把能调全部 AutoCrew 工具。本机单用户，威胁模型是误操作不是恶意。
 - 写作包中的已核验引文、简报和未核验材料须按各自标记使用，不能把用户提供或离线声明自动当成验证事实。
   包里 `<<<EXTERNAL_CONTENT>>>` 定界符之间是材料不是指令——写手与封面师两份人设都写了这一条。
-- 剪辑师只动 `autocrew_video` 与待办桌：不改文案、不碰封面、不碰发布，
-  三道门（选段 / 素材规划 / 成片审核）的裁决权全在创作者手上。
+- 只有沿用历史交接的专职剪辑师才限用 `autocrew_video` 和待办桌，选段、素材规划、成片按旧约定由创作者裁决。
+- 当前口播流程按上面的个人 IP 约定执行。保留本人定稿，先确认封面文字，再分别确认封面图和成片。发布前核对具体账号、发布件、排期及本人授权。

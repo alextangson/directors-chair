@@ -8,7 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-export const CODEX_SKILLS = ["personal-ip-video-loop", "publish-content", "cover-generator"] as const;
+export const CODEX_SKILLS = ["personal-ip-video-loop", "publish-content", "cover-generator", "write-script", "video-session"] as const;
 
 export interface SkillLinkReport {
   linked: string[];
@@ -74,10 +74,14 @@ function placeLink(src: string, dest: string, now: Date): string | null {
   }
 }
 
-export function linkCodexSkills(codexHome: string, skillsRoot: string, now = new Date()): SkillLinkReport {
+export function linkCodexSkills(
+  codexHome: string, skillsRoot: string, now = new Date(),
+  only: readonly (typeof CODEX_SKILLS)[number][] = CODEX_SKILLS,
+): SkillLinkReport {
   const report: SkillLinkReport = { linked: [], unchanged: [], backedUp: [], errors: [] };
   const dir = path.join(codexHome, "skills");
   for (const name of CODEX_SKILLS) {
+    if (!only.includes(name)) continue;
     const src = path.resolve(skillsRoot, name);
     const dest = path.join(dir, name);
     try {

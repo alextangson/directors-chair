@@ -61,6 +61,6 @@ export async function draftOpening(a: DraftArgs): Promise<R> {
     if (!prev?.candidates.length) return fail("no_candidates", "还没记这一轮的候选开头：先 opening{candidates}，给他挑了再记选中的");
     const pick: OpeningPick = { ...prev, chosen: a.opening!, founder_words: a.founderWords, at: new Date().toISOString() };
     await tx.write({ draftPath: { ...c.draftPath!, angle: { ...angle!, opening: a.opening!, opening_pick: pick } } });
-    return { ok: true, version, round: pick.round, chosen: pick.chosen, workbench_url: workbenchUrl(c.id), next_action: { note: "按选中的开头、立意、手册和锁住的范文写全文，再 save" } };
+    return { ok: true, version, round: pick.round, chosen: pick.chosen, workbench_url: workbenchUrl(c.id), next_action: { note: "按选中的开头、立意、手册和锁住的范文写全文。先 writing_brief 备 Gemini 首稿材料，再 save" } };
   });
 }

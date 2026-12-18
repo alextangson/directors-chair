@@ -11,7 +11,6 @@ import { toast } from "../ui";
 import { Field, SaveRow } from "./settings-kit";
 import { integrationStatus, type IntegrationStatus } from "./integrations-lib";
 import { digestHourLabel, digestStateLine, DIGEST_HOURS, type DigestView } from "./digest-lib";
-import { HostsCard } from "./onboarding/HostsCard";
 import { Switch } from "../components/Switch";
 
 interface RadarSource {
@@ -119,7 +118,7 @@ function DigestBlock(props: { configured: boolean; digest?: DigestView | null; r
         {digestStateLine({ ...(d ? { digest: d } : {}), configured: props.configured, now: Date.now() })}
       </p>
       <p className="muted mono">
-        收到后回一个数字，这条就记成「待开选题会」，到 Claude 会话里说「开选题会」接着做（回 0 = 今天都不做）；回复永远对最新一份清单生效。
+        收到后回一个数字，这条就记成「待开选题会」，在默认助手里说「开选题会」接着做（回 0 = 今天都不做）；回复永远对最新一份清单生效。
       </p>
     </>
   );
@@ -151,7 +150,7 @@ function IntegrationCard(props: {
       <p className="muted int-line">
         <span className="mono">不配会怎样</span>　{props.ifMissing}
       </p>
-      {props.children}
+      <details className="cs-fold"><summary>设置{props.title}</summary>{props.children}</details>
     </section>
   );
 }
@@ -218,8 +217,6 @@ export function Integrations() {
 
   return (
     <>
-      <HostsCard />
-
       <IntegrationCard
         title="情报源 · 雷达订阅"
         unlocks="X / Reddit / YouTube 等源进雷达，命中定位的候选自动入灵感库。"
@@ -296,7 +293,7 @@ export function Integrations() {
       <IntegrationCard
         title="生图 · 封面"
         unlocks="正文配图与封面生成（形象照放进 covers/templates 还能锁人物一致性）。"
-        ifMissing="生成配图与封面会直接报错说没配；稿子只能纯文字发。"
+        ifMissing="Codex 内置封面不需要填写此处。只有启用后台生图才需要配置。"
         status={integrationStatus({
           configured: Boolean(pub?.imageConfigured) && coverOn,
           okLabel: `生图${pub?.imageConfigured ? " ✓" : " ✗"} · 封面走${cover?.provider === "gemini" ? " Gemini" : "中转"}`,
@@ -328,14 +325,14 @@ export function Integrations() {
           </select>
         </label>
         <Field label="中转模型" value={cForm.relay_model} placeholder={cover?.relay.model ?? "gpt-image-2"} onChange={(v) => setCForm((f) => ({ ...f, relay_model: v }))} />
-        <Field label="Gemini Key" password value={cForm.gemini_api_key} placeholder={cover?.gemini.apiKeyMasked ?? "AIza...（切 Gemini 才需要）"} onChange={(v) => setCForm((f) => ({ ...f, gemini_api_key: v }))} />
+        <Field label="Gemini Key（仅后台封面）" password value={cForm.gemini_api_key} placeholder={cover?.gemini.apiKeyMasked ?? "本机 Gemini 写稿、调研和配乐无需重复填写"} onChange={(v) => setCForm((f) => ({ ...f, gemini_api_key: v }))} />
         <SaveRow label="保存封面配置" onSave={() => void submit("settings:cover_set", cForm, () => setCForm({ provider: "", relay_model: "", gemini_api_key: "", gemini_model: "" }))} />
       </IntegrationCard>
 
       <IntegrationCard
         title="写稿比稿"
-        unlocks="写稿时让 Gemini 另写一版全文，和主会话那版盲比。"
-        ifMissing="比稿跳过，只交主会话那一版；不影响其它功能。"
+        unlocks="仅在你指定双稿盲比时，让 Gemini 另写一版。"
+        ifMissing="不影响本机 Gemini 写稿、调研和配乐。"
         status={integrationStatus({
           configured: Boolean(rival?.configured),
           okLabel: `${rival?.source === "env" ? "环境变量" : "已配置"} ${rival?.apiKeyMasked ?? ""} · ${rival?.model ?? ""}`,

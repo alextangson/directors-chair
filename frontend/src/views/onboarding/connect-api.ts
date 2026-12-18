@@ -17,7 +17,7 @@ export interface HostStatus {
   canWrite?: boolean;
   lastUsedAt?: string;
 }
-/** writingHost = 存下的默认写稿 AI；writers = 接上了、能写稿的（按 Claude、Codex、WorkBuddy 排） */
+/** writingHost = 存下的默认写稿 AI；writers = 接上了、能写稿的（按 Codex、Claude、WorkBuddy 排） */
 export interface ConnectView { hosts: HostStatus[]; skipped: boolean; writingHost?: HostId | null; writers?: HostId[] }
 export interface ConnectResult { ok: boolean; host: HostId; registered: boolean; verified: boolean; message: string; error?: string; code?: string; replaced?: boolean; backup?: string }
 export type ProbeResult = { ok: true; detail: string } | { ok: false; code: string; error: string };

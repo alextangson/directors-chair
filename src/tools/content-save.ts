@@ -60,7 +60,7 @@ export const contentSaveSchema = Type.Object({
       "'transition' change status via state machine, 'create_variant' create platform variant from topic, " +
       "'siblings' list sibling content, 'allowed_transitions' show valid next statuses, 'derivative_status' 只读后台派生策略与真实会话任务，不创建会话, " +
       "'adoption' record adoption verdict (采纳率北极星读数)——仅工作台可用，宿主调用会被服务端拒绝（采纳不能由模型代填）, " +
-      "'record' 报制作事实（原片 aroll / 成片 cut / 字幕 srt / 封面 cover / ChatCut 工程 chatcut_project）：只报盘上有什么，不带任何批准；认稿、成片通过、选封面只能创始人点; " +
+      "'record' 报制作事实（原片 aroll / 成片 cut / 字幕 srt / 封面 cover / ChatCut 工程 chatcut_project）：只报盘上有什么，不带任何批准；认稿、成片通过、选封面由创始人决定，聊天原话走 review_inbox; " +
       "'check_slivers' 导出前自查抽帧缝（两段 B-roll / 动效之间露出 <1 秒的真人），只读、不写任何记录，可带 chatcut_project_id / timeline_id; " +
       "'mark_ready' 成片可以审了（配乐、混音都好了才标）; 'ask' 剪辑途中请示创始人（进「等你拍板」，并马上在聊天里把问题和附件给他看）; 'answer_ask' 记创始人在聊天里的回答（founder_quote 逐字，任何请示都收）; 'withdraw_ask' 撤回请示; " + WECHAT_ARTICLE_ACTION_DOC + "; " + EN_EDITION_ACTION_DOC + ".",
   }),
@@ -110,8 +110,8 @@ export const contentSaveSchema = Type.Object({
   })),
   kind: Type.Optional(Type.Unsafe<string>({
     type: "string",
-    enum: ["aroll", "cut", "srt", "cover", "chatcut_project", "publish", "storyboard", "clean_master", "粗剪", "分镜", "样片", "花费", "配乐", "其他"],
-    description: "record：事实种类；ask：请示种类（粗剪 / 分镜 / 样片 / 花费 / 配乐 / 其他）。aroll 原片、cut 成片、srt 字幕、cover 封面、chatcut_project ChatCut 工程、publish 发布回执（带本平台 url 或报定时的直接算已投出，其余待核）、storyboard 分镜（只收 build_material_review.py 生成的 03-broll/review-vNNN/*.html）、clean_master 无字幕母版（审过的成片关字幕导出的 1920×1080，英文版画面来源，要带 captions_off=true）.",
+    enum: ["aroll", "cut", "srt", "cover", "chatcut_project", "publish", "storyboard", "clean_master", "封面标题", "粗剪", "分镜", "样片", "花费", "配乐", "其他"],
+    description: "record：事实种类；ask：请示种类（封面标题 / 粗剪 / 分镜 / 样片 / 花费 / 配乐 / 其他）。aroll 原片、cut 成片、srt 字幕、cover 封面、chatcut_project ChatCut 工程、publish 发布回执（带本平台 url 或报定时的直接算已投出，其余待核）、storyboard 分镜（只收 build_material_review.py 生成的 03-broll/review-vNNN/*.html）、clean_master 无字幕母版（审过的成片关字幕导出的 1920×1080，英文版画面来源，要带 captions_off=true）.",
   })),
   request_id: Type.Optional(Type.String({ description: "record：这次报告的请求号；重试用同一个，服务端直接重放上次结果." })),
   since_seq: Type.Optional(Type.Integer({ minimum: 0, description: "summary：只要这个时间线序号之后的变化；翻页用上次回的 next_since_seq（has_more=true 就接着翻）." })),
@@ -137,7 +137,7 @@ export const contentSaveSchema = Type.Object({
   attachments: Type.Optional(Type.Array(Type.Unknown(), { description: "ask：项目内附件 [{path}]." })),
   ask_id: Type.Optional(Type.String({ description: "answer_ask / withdraw_ask：请示 id." })),
   option_id: Type.Optional(Type.String({ description: "answer_ask：选项 id." })),
-  founder_quote: Type.Optional(Type.String({ description: "answer_ask：创始人原话，逐字." })),
+  founder_quote: Type.Optional(Type.String({ description: "answer_ask：创始人原话，逐字。封面标题的 custom 选项还要将用户自写标题逐字放在 note。" })),
   asks_offset: Type.Optional(Type.Integer({ minimum: 0, description: "summary：请示翻页游标（asks_next_offset）." })),
   account: Type.Optional(Type.String({ description: "record kind=publish：发布账号（可选）." })),
   url: Type.Optional(Type.String({ description: "record kind=publish：作品链接（或填 item_id）." })),

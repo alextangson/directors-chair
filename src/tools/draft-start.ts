@@ -4,7 +4,7 @@
 import { getContent, getTopic, saveContent, saveTopic, transitionStatus, updateContent, type Content, type Topic } from "../storage/local-store.js";
 import { isRealDraft, modelWrite } from "../storage/first-body-guard.js";
 import { SCRIPT_FROZEN } from "../storage/production-store.js";
-import { contrastContext, firsthandContext, hitsContext, profileContext, seriesContext } from "../modules/draft/draft-context.js";
+import { contrastContext, firsthandContext, founderInput, hitsContext, profileContext, seriesContext } from "../modules/draft/draft-context.js";
 import { loadChecklist } from "../modules/draft/draft-final.js";
 import { pinnedPlaybook, playbookIndex } from "../modules/playbook/read.js";
 import { draftHash } from "../storage/draft-hash.js";
@@ -57,14 +57,14 @@ async function playbooksContext(dataDir?: string): Promise<Record<string, unknow
   }
 }
 
-async function progressOf(c: Content, dataDir?: string): Promise<Record<string, unknown>> {
+async function progressOf(c: Content, dataDir?: string, compact = false): Promise<Record<string, unknown>> {
   const real = await isRealDraft(c, dataDir);
   const checklist = await loadChecklist(c.id, dataDir);
   return {
     status: c.status,
     angle: c.draftPath?.angle ? { version: c.draftPath.angle.version, main_line: c.draftPath.angle.main_line } : null,
-    ...await pinnedOf(c, dataDir),
-    ...await lockedContext(c, dataDir),
+    ...(compact ? { pinned: c.draftPath?.angle?.playbook ?? null }
+      : { ...await pinnedOf(c, dataDir), ...await lockedContext(c, dataDir) }),
     ...openingAndReads(c),
     needs_angle: !real && !c.draftPath?.angle,
     needs_opening: !real && needsOpening(c.draftPath?.angle),
@@ -125,14 +125,23 @@ export async function draftStart(a: DraftArgs): Promise<Record<string, unknown>>
   if (!("id" in got)) return got;
   const content = got as Content;
   const topic = content.topicId ? await getTopic(content.topicId, a.dataDir) : null;
+  const inspiration = a.inspiration ?? content.draftPath?.inspiration;
   const [profile, hits, series, own, progress, playbooks, founderEdits] = await Promise.all([
-    profileContext(a.dataDir), hitsContext(a.dataDir), seriesContext(content, a.dataDir), firsthandContext(topic, a.dataDir, a.inspiration ?? content.draftPath?.inspiration), progressOf(content, a.dataDir), playbooksContext(a.dataDir),
+    profileContext(a.dataDir), hitsContext(a.dataDir), seriesContext(content, a.dataDir), a.compact ? founderInput(topic, a.dataDir, inspiration) : firsthandContext(topic, a.dataDir, inspiration), progressOf(content, a.dataDir, a.compact), playbooksContext(a.dataDir),
     // 读不出来不拦开写，但原始错误照实给出去
-    contrastContext(a.dataDir).catch((e: unknown) => ({ pairs: [], error: `改稿对照读取失败：${e instanceof Error ? e.message : String(e)}` })),
+    a.compact ? null : contrastContext(a.dataDir).catch((e: unknown) => ({ pairs: [], error: `改稿对照读取失败：${e instanceof Error ? e.message : String(e)}` })),
   ]);
+  const compactProfile = { ...profile };
+  delete compactProfile.voice_samples;
+  const compactHits = { ...hits };
+  for (const k of ["by_views", "by_completion5s"]) if (Array.isArray(compactHits[k])) compactHits[k] = compactHits[k].slice(0, 3);
   return {
     ok: true, content_id: content.id, topic_id: content.topicId ?? null, resumed: Boolean(a.contentId),
-    context: { profile, hits, series, firsthand: own.firsthand, voice_refs: own.voice_refs, founder_edits: founderEdits, ...playbooks }, progress,
+    context: a.compact ? {
+      profile: compactProfile, hits: compactHits, series, ...playbooks,
+      firsthand: own.firsthand,
+      omitted: "完整范文、转录、口吻和改稿对照按需 start{content_id,context_mode:full} 取。首稿用 writing_brief。",
+    } : { profile, hits, series, firsthand: own.firsthand, voice_refs: "voice_refs" in own ? own.voice_refs : {}, founder_edits: founderEdits, ...playbooks }, progress,
     workbench_url: workbenchUrl(content.id),
     next_action: { note: draftNextNote({ id: content.id, status: content.status, needsAngle: progress.needs_angle as boolean, needsOpening: progress.needs_opening as boolean, opening: openingState(content.draftPath?.angle), hasBody: progress.has_body as boolean, reviewed: (progress.review_notes_for as number[]).length + (progress.test_reads_for as number[]).length > 0, checklistCurrent: Boolean((progress.final as { prepared_for_current?: boolean } | null)?.prepared_for_current) }) },
   };

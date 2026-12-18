@@ -12,6 +12,7 @@ import type { Content } from "../storage/local-store.js";
 import { contentRoot } from "../storage/content-project.js";
 import { readProductionDoc, readTimeline } from "../storage/production-store.js";
 import { PRODUCTION_KINDS, type ProductionDoc, type TimelineEvent } from "../storage/production-types.js";
+import { currentCoverTitle } from "../modules/production/cover-title.js";
 import type { Explanation } from "../modules/production/explain.js";
 
 export const SUMMARY_BUDGET = 1536;
@@ -78,6 +79,10 @@ export async function productionPart(c: Content, exp: Explanation, dataDir: stri
   let rowsMax = Infinity;
   const allRows = arollFacts(doc).slice(arollOffset);
   const fields: Record<string, unknown> = {};
+  const title = currentCoverTitle(doc);
+  if (title && !c.deletedAt && c.status !== "archived") {
+    fields.cover_title = { ask_id: title.ask_id, state: title.state, ...(title.text ? { text: title.text } : {}) };
+  }
   const render = () => {
     const changes = window.slice(0, shown);
     const last = changes.at(-1)?.seq;

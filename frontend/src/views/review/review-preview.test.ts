@@ -27,6 +27,35 @@ const button = (s: string) => [...el.querySelectorAll<HTMLButtonElement>("button
 const render = async (item = draft()) => { await act(async () => root.render(createElement(ReviewPanel, { item, gone: false, onClose: () => {}, act: async (a, extra) => { acts.push([a, extra]); } }))); };
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 10)));
 
+describe("转录后的封面文字", () => {
+  it("用户可以直接选字，也能填写自拟标题，空白不能发送", async () => {
+    const actions: InboxItem["actions"] = [
+      { action: "answer_ask", role: "secondary", label: "为什么报价错了", params: { option_id: "A" } },
+      { action: "answer_ask", role: "secondary", label: "我来改字", params: { option_id: "custom" }, note: "required", placeholder: "输入要放上封面的完整标题" },
+    ];
+    await render(draft({ type: "ask", detail: { kind: "封面标题", question: "报价的特批只生效一次，封面写哪句？" }, actions }));
+    expect(el.querySelector("h2")?.textContent).toBe("确认封面文字");
+    expect(button("为什么报价错了")?.dataset.option).toBe("A");
+    expect(el.textContent).toContain("这次只定封面上的字");
+    expect(button("说一句…")).toBeUndefined();
+    await act(async () => button("我来改字")!.click());
+    await act(async () => button("发送")!.click());
+    expect(acts).toEqual([]);
+    const input = el.querySelector("textarea")!;
+    expect(input.placeholder).toContain("完整标题");
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(input, "  这次折扣只批一次  ");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })); });
+    expect(acts).toEqual([]);
+    await act(async () => button("发送")!.click());
+    expect(acts).toEqual([[actions[1], { note: "这次折扣只批一次" }]]);
+    await act(async () => button("为什么报价错了")!.click());
+    expect(acts[1]).toEqual([actions[0], {}]);
+  });
+});
+
 describe("普通稿认稿", () => {
   it("显示完整正文和打开稿件入口，批准带看到正文的哈希", async () => {
     await render(); await settle();

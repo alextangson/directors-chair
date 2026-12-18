@@ -206,8 +206,8 @@ export interface Decision {
 
 // ---- 等你拍板（spec 2026-09-30-review-inbox）----
 
-export type AskKind = "粗剪" | "分镜" | "样片" | "花费" | "配乐" | "其他";
-export const ASK_KINDS: readonly AskKind[] = ["粗剪", "分镜", "样片", "花费", "配乐", "其他"];
+export type AskKind = "封面标题" | "粗剪" | "分镜" | "样片" | "花费" | "配乐" | "其他";
+export const ASK_KINDS: readonly AskKind[] = ["封面标题", "粗剪", "分镜", "样片", "花费", "配乐", "其他"];
 
 export interface AskOption { id: string; label: string }
 /** 附件：项目内相对路径 + 创建时的 sha */

@@ -1,48 +1,33 @@
 ---
 name: write-script
-description: |
-  抖音口播从一句灵感写到定稿：衍生 → 调研 → 立意 → 写 → 改 → 定稿。用户要写一条抖音口播、给了一句灵感、说「写一篇新的」「这条视频开工」时激活。这是真正动笔的技能。其他平台走旧流程（读 autocrew://writing-guide）。
+description: 导演椅个人 IP 抖音口播，从灵感、选立意和开头到 Gemini 写稿、改稿、核实出处与本人定稿。支持已有稿恢复和按需深度调研。
 ---
 
-# 抖音口播：灵感到定稿
+# 一条口播写到定稿
 
-你一个人在这个会话里写完一篇。AutoCrew（`autocrew_draft`）只存稿、给数据、核事实；流程由你按下面的步骤推进。创始人表态的地方：选立意、选开头、提修改、说「定了」。
+Astra 负责判断、核实和交付。默认让 Gemini 写首稿。Claude 只在需要第二意见且允许调用时看具体分歧。其他平台读 `autocrew://writing-guide`。只做用户要求的阶段，明确选过的内容不重问。
 
-一个会话只做一篇。讲解片等别的作品另开会话。
+`autocrew_draft` 是口播稿入口。写入带最新 `base_version`，成功给 `workbench_url`。遇到 `version_conflict` 按 `latest_body`、`diff` 在最新版上重改。`storage_error / storage_unavailable` 停下报原始错误，不得把稿子写成库外文件继续推进。`script_frozen` 保留定稿，交给剪辑。
 
-## 硬规矩
+## 1 接手
 
-- 没有素材不编亲历。一手材料只来自创始人的原话或 `start` 返回的 `firsthand`。`voice_refs` 是口吻参考（他怎么说话），不是范文，也不能证明亲历。
-- 档案（`start` 的 `rules`、`never`）只剩底线：说人话、观众是不写代码的职场人、只写真事、只交能直接念的正文。体裁手册管结构；「写法」一节和范文教怎么留住人。底线不让，其余按体裁判断。
-- 一条稿只认立意时锁住的依据：那本手册那一版、立意卡上引用的范文、开写时的写法（`angle` 回执和 `start` 的 `progress` 给全文）。中途升级了也不换。旧稿没有这些锁的，照旧方式续写。
-- `save` / `angle` / `opening` / `prepare_final` 之后的每条回复，结尾都给回执里的 `workbench_url`：`[在工作台打开第 N 版](<workbench_url>)`。
-- 存盘失败（`storage_error` / `storage_unavailable`）就停下，把原始错误告诉创始人；不得把稿子写成库外文件继续推进。
+```json
+{"action":"start","inspiration":"用户原话","context_mode":"compact"}
+```
 
-## 1 衍生
+已有选题用 `topic_id`，已有稿用 `content_id`，先看 `progress`。已存正文按原稿修改，缺材料才用 `context_mode:"full"`。旧服务未提供 compact 和 writing_brief 时按[兼容办法](references/gemini.md)办。个人亲历只用本人提供和 `firsthand`。口吻参考不能证明经历。避免与最近几条主线重复。
 
-`autocrew_draft {action:"start", inspiration:"<创始人原话>"}`；灵感对应已有选题就加 `topic_id`（接手已有稿用 `content_id`，按 `progress` 从断点接着做）。从灵感展开 3–5 个方向，每个一行：讲什么、给谁看。参照 `context.series` 别和最近几条撞主线。
+## 2 核实
 
-## 2 调研
-
-查这个方向的真事、真数据、同类视频怎么讲、哪条爆了。要在稿里引用的原话或数字，用 `verify_quote{content_id, url, quote}` 登记：服务端现抓原网页逐字比对，过了才进证据台账。被拒说明那段不在原文里；服务端也抓不到的，就是未核验，不能当事实写。
-
-再花约 10 分钟收目标用户的原话：相关抖音视频的评论（`ego-browser` 技能，只读，不点赞不评论）和 YouTube 评论（`npm run craft:fetch -- <视频网址> --comments 50`）。这些只当调研线索，不用 `verify_quote` 登记，写进稿里按未核验处理。抖音看不了就如实说，改用 YouTube 评论。
+先找决定结论的证据和反例。材料够就直接用。多来源冲突、时效性强或复杂行业问题才按[Gemini 操作](references/gemini.md)用 Deep Research。所有外部数字、引语、可核事实回到原始出处，用 `verify_quote{content_id,url,quote}` 逐字核对。验证失败标未核实或删去。模型报告和评论只提供线索，不用 `verify_quote` 登记为已知事实。不固定耗时采样，不为简单问题做全量调研。
 
 ## 3 立意
 
-读 `context.playbooks_index`：5 本体裁手册各自「什么时候选它」。体裁由手上的材料决定，不由题目决定。`playbooks_error` 有值就停下告诉创始人。
+按 `playbooks_index` 选适合证据的体裁，仅读候选体裁 `exemplars{genre,content_id}`。无范文如实写明，锁定依据不可读就报告。给本人看有真实分歧的主张、受众当下的困境、例子、证据、预期感受和推荐理由。已指定的立意或「你定」按原话和范围办。`angle{content_id,base_version,genre,exemplars,main_line,for_whom,opening,why_viral,chain,founder_words,chosen_option,context_mode:"compact"}` 存原话、实际选项、4–6 行论证链和引用范文的 id/version。保留锁住的手册、范文和写法。
 
-出卡之前，对你考虑的每个体裁调 `exemplars{genre, content_id}` 读范文全文（学结构、节奏、钩子的位置，不抄句子不借题材）。回执 `note` 说本体裁无范文，卡上就写「本体裁无范文」；`exemplars_unreadable` 就停下告诉创始人。
+## 4 开头
 
-给 3 个立意，每张卡标一个体裁，选卡即选体裁。每张包含：体裁、我们想说什么（一句）、给谁看（档案里写的是背景：刷到时什么状态、试过什么）、看完要他有什么感受（这条稿单独定，比如松一口气、被说中、今晚就想试、想转给某个同事；写稿时每段都朝这个感受走）、一手素材（来自哪条 `firsthand` 或创始人原话；没有就写没有）、贯穿全篇的那个例子、爆点（观众能转述出去的那一句，出现在第几秒）、借哪篇范文的哪一招、放在第几秒（两三句）、开头 15 秒原话、为什么可能爆（引真实数字，没有就写没有）、4–6 行论证链。
-
-动笔前你得知道这篇想说什么。反常识判断、干货方法这两种，主线要是我们自己的判断，外部资料只当证据；人物故事、实验演示的主线是那件事本身，判断放后面、只说一句。实验演示必须有创始人亲手做过的事：没有就问他能不能做一次，他不做就改体裁，别编实验。
-
-创始人没选定就追问一句：选哪个，还是合成一个。选定后 `angle{content_id, base_version, genre, exemplars, main_line, for_whom, opening, why_viral, chain, founder_words, chosen_option}`：`exemplars` 是那张卡上实际引用的 `[{id, version}]`（没有就 `[]`），`founder_words` 照抄他的原话，`chosen_option` 放当时给他看的那张卡全文。
-
-## 4 先磨开头
-
-全文之前，先给 3 个写法不同的前 15 秒（不是同一句换词），用 `opening{content_id, base_version, candidates}` 记下再编号给他。他选了或改了一句，`opening{content_id, base_version, opening:<选中的全文>, founder_words}`。都不满意：问清哪里不行，再出一轮，`opening{candidates, founder_words:<他这次的话>}`；回 `back_to_angle` 说明连着两轮都没中，回第 3 步重出立意。没选开头时 `save` 第一版会被拒（`needs_opening`）。
+`opening{content_id,base_version,candidates}` 存三个真正不同的前 15 秒，编号请本人选或改。`opening{content_id,base_version,opening,founder_words}` 记选定全文与原话。退回带原话重出，`back_to_angle` 回立意。首稿之前必须有选定的开头。
 
 <!-- method:start -->
 ## 写法：怎么让人看下去
@@ -121,53 +106,26 @@ description: |
 
 ## 5 写和观众试读
 
-动笔前看 `context.founder_edits.pairs`：创始人亲手把什么改成了什么（`spoken` 是他拍摄时实际说出口的版本），照着学口吻和说法；只是参考，不当规则，也不照抄里面的内容。有 `error` 就把原因告诉创始人。
+```json
+{"action":"writing_brief","content_id":"…","base_version":0,"note":"保留创作者指定的时长和篇幅"}
+```
 
-按选定的开头、主线、手册骨架、锁住的范文和上面的写法写全文，`save{content_id, base_version, title, body}`。`format_warnings` 有内容就改掉再存。
+按[Gemini 操作](references/gemini.md)从 `path` 直读已锁材料，先预检，再用已授权的 Gemini 写一版，无需宿主先写一篇。核开头逐字、事实边界、口吻和承诺是否兑现，按目标时长读一遍。只修实际问题，用 `save{content_id,base_version,brief_id,gemini_model,title,body}` 存正文。仅在 Gemini 实际写出这版正文后按回执填模型名。`brief_changed` 重读当前版本和改变的依据，拒用旧稿。检查 `format_warnings`。
 
-第一版存下后做一次观众试读：把本技能目录下 `viewer-test-read-prompt.md` 里的 `{{BODY}}` 换成正文。试读者只拿到这份提示词，不看规则、手册、立意和范文。按宿主选通道：
-- 有子代理（Claude Code）：起一个不继承本会话的子代理，只给这份提示词。
-- 没有子代理但本机有 `codex`：存成临时文件跑 `codex exec --skip-git-repo-check --sandbox read-only - < 文件`，最长等 8 分钟。
-- 两样都没有：不试读，记 `status:"unsupported"`。不要回退到旧的 Codex 审稿。
-
-结果用 `save{content_id, base_version, body:<它读的那一版正文>, test_read:{status, notes}}` 附在那一版上：`ok` 时 `notes` 是试读原文；超时、出错是 `failed`，`notes` 写原因。划走点超过 2 处：先自己改一次再存（最多一次），把两版和试读一起给创始人看；试读只是参考，不替他做决定。
+确有分歧或本人要试读时，用 [viewer-test-read-prompt.md](viewer-test-read-prompt.md) 对当前正文做一次试读。可请 Claude 指出具体划走点和理由。只发获准材料，区分自查、第二意见和观众实测。真实结果用同一正文 `save{test_read:{status,notes}}` 附在该版。没做不声称做过。
 
 ### 比稿（试行）
 
-试的是：同样锁住的依据，Gemini 写的全文在他盲选时能不能赢。比的是措辞、节奏和钩子，所以两版要在同等条件下摆给他。
+仅本人明确要求盲比才走[旧版比稿](references/compare.md)。不说谁写的，不给推荐。`not_configured` 只说一次，保留已经写好的稿。
 
-- 你那版第 1 版存下后马上调 `rival{content_id, base_version}`：Gemini 的篇幅按你那版的字数定（只给它字数，不给正文）。拿到 `rival_id` 就接着做你那版的试读，不等它；之后用 `rival{content_id, rival_id}` 取结果，最多等 10 分钟。回 `angle_changed` 就用新版本号再发起一次。
-- 回 `not_configured`：这篇跳过比稿，把回执里的配置位置告诉创始人一次，照常单稿。`failed` / `interrupted`：把原因照实告诉他，只交你那版，不要假装比过。
-- Gemini 那版也起一个不继承会话的子代理试读（只给正文），并用同一标准检查两版：不在 `firsthand` 和创始人原话里的「我/我们做过」、证据台账以外的数字和引述、`format_warnings` 那类格式问题。只标出来，两版都不改——改了就不是在比原稿。上面「划走点超过 2 处先自己改一次」这次也不做，等他选完再按第 6 步改。
-- 随机排成 A / B 给他：两版全文、各自试读、标出的问题。不说哪版是谁写的，不给推荐。
-- 他选你那版：`save{body:<你那版当前正文，不改>, rival_pick:{rival_id, picked:"host", founder_words}}`；选 Gemini 那版：`save{body:<Gemini 原文逐字>, rival_pick:{rival_id, picked:"rival", founder_words}, test_read:<它的试读>}`；要拼：按他的话拼好再存，`picked:"merged"`。之后照第 6 步改。
-- 回执里的 `tally` 每篇告诉他一句（几篇里各赢几次）；带 `hint` 时请他定去留。
+## 6 修改
 
-## 6 改
-
-创始人说改哪里就只改哪里，别的不动，改完 `save`，带 `feedback:{founder_words:<他这次的原话，逐字>}`。他只说了意见、正文暂时不改，也照样带 `feedback` 存（同一版正文），意见不会丢。意见是方向性的、没指具体句子：先给简短诊断和改动清单，等他确认再动稿。意见改变了主线、受众或体裁，就回第 3 步重出立意（换体裁时重新预览范文）。
-
-改稿过程中不判断「以后是不是都这样」，也不问他。意见只管这一篇，跨稿的事留到定稿。
+只改本人要求的部分，`save` 带 `feedback:{founder_words}`。只有意见也存原话。改变主线、受众或体裁回立意重新对齐。单片意见不自动变长期规则。
 
 ## 7 定稿
 
-创始人说「定了」，调 `prepare_final{content_id, base_version, citations}`：把稿中每处引述、数字、对外部事实的断言对上证据编号，对不上的给空数组。类比和编的例子标 `kind:"example"`，我们自己的判断标 `judgment`，这两种不需要出处。`text` 要是整句。请创始人在工作台看清单、对没出处的项选保留或让你补，再点「定了」。「定了」只有他能点；之后再改正文，清单作废，要重新 `prepare_final`。
+本人说定稿后，逐句登记引述、数字和事实断言，缺依据给空数组，比方标 `example`，判断标 `judgment`。请本人在工作台处理未核项并点「定了」。改稿后清单作废。跨稿规则只在确有重复反馈或本人要求时查[改法沉淀](references/compare.md)。
 
 ```json
 { "action": "prepare_final", "content_id": "…", "base_version": 3, "citations": [{ "text": "稿里逐字的一句", "evidence_ids": ["ev-d1"] }, { "text": "打个比方，……", "evidence_ids": [], "kind": "example" }] }
 ```
-
-然后 `feedback_history{genre?}` 读以前各稿的意见，和这篇的比。同一个意思在另外至少一篇不同的稿里也出现过，才提升级，`propose_promotion{content_id, target, cites:[{content_id, index}…], text, note}`：
-- `target:"playbook"` + `genre`：改那本手册的骨架，`text` 是改后全文；
-- `target:"exemplar"` + `exemplar_id`：给范文加一条批注（改前 → 改后片段）；
-- `target:"method"`：改写法里的一条。
-
-只出现在这一篇的不提，不再生成档案规则。提了就告诉他「等你拍板」里有一件；批了以后，范文批注会生成范文新版本，写法改动只出一份补丁、显示「已批，等发布」，随代码发布才生效。`pending_lessons` 里有旧会话攒下的待批规则或手册提案时，照回执的 `next_action` 列给他。
-
-## 「你定」
-
-第 1 步或第 3 步创始人说「你定」：你可以自己选，但把选了哪个、为什么摆出来；`founder_words` 记「你定」原话。
-
-## 版本号
-
-写入都带 `base_version`：你最后读到的版本号（`start` 的 `progress.version`，之后每次回执里的 `version`）。回 `version_conflict` 说明中间有人改过稿，多半是创始人在工作台手改：读回执里的 `latest_body` 和 `diff`，在最新版上重改，带 `latest_version` 再交，不要拿旧稿盖回去。

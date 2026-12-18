@@ -44,7 +44,7 @@ describe("开工指令", () => {
   it("任何接了导演椅 MCP 的 agent 都看得懂：点名 autocrew_draft、稿件 id、平台；仍以「这条视频开工」开头", () => {
     const p = writePrompt("喊一定没用", "topic-1-a", "content-1-b", "douyin");
     expect(p.startsWith("这条视频开工")).toBe(true);
-    for (const s of ["autocrew_draft", "start{content_id:\"content-1-b\"}", "douyin", "next_action"]) expect(p).toContain(s);
+    for (const s of ["autocrew_draft", "start{content_id:\"content-1-b\"}", "douyin", "next_action", "context_mode=\"compact\"", "Gemini 主笔"]) expect(p).toContain(s);
   });
 });
 
@@ -121,6 +121,19 @@ describe("默认写稿 AI 的选法", () => {
     connectCodex();
     expect(connectedWriters(sb.env)).toEqual(["codex"]);
     expect(pickWriter(sb.env)).toMatchObject({ ok: true, host: "codex", label: "Codex" });
+  });
+
+  it("没设默认时优先让 Codex 接手，尊重指定和已保存的 Claude", () => {
+    ensureHostToken("claude-code", sb.dataDir);
+    fs.writeFileSync(sb.env.claudeConfig, JSON.stringify({ mcpServers: { autocrew: { command: "node" } } }));
+    recordVerify("claude", { verified: true, at: new Date().toISOString() }, sb.dataDir);
+    expect(pickWriter(sb.env)).toMatchObject({ ok: true, host: "claude" });
+    connectCodex(); connectWorkbuddy();
+    expect(connectedWriters(sb.env)).toEqual(["codex", "claude", "workbuddy"]);
+    expect(pickWriter(sb.env)).toMatchObject({ ok: true, host: "codex" });
+    expect(pickWriter(sb.env, "claude")).toMatchObject({ ok: true, host: "claude" });
+    writeWritingHost("claude", sb.dataDir);
+    expect(pickWriter(sb.env)).toMatchObject({ ok: true, host: "claude" });
   });
 
   it("存了默认就用默认；这一次点名换一个只管这一次；默认断开 → default_gone 带可换的", () => {

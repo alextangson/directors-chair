@@ -6,7 +6,7 @@
 
 ## 先读主 Skill
 
-读取 `skills/cover-generator/SKILL.md` 与它的 `references/identity-lock.md`，再按实际宿主读取 `imagegen` Skill。身份素材、内容驱动的三案、标题、图层、同母本延展与验收以主 Skill 为准，不在此维护第二套相冲突的流程。
+读取 `skills/cover-generator/SKILL.md` 与它的 `references/identity-lock.md`，再按实际宿主读取 `imagegen` Skill。身份素材、本期创意、标题、图层、同母本延展与验收以主 Skill 为准，不在此维护第二套相冲突的流程。
 
 ## Codex 默认路线
 
@@ -15,7 +15,7 @@
 - 按当前工具 schema 使用参考图和编辑目标；本地母本先用 `view_image` 查看。未提供 model/mask 参数就不编造。模型未披露时记录 `model_requested="Image 2.5"`、`model_reported=null`，不宣称已验证具体模型。
 - 禁止用 SVG / HTML / CSS / Canvas / DOM 截图 / 程序化绘图拼装或补字代替生图。保留本人身份、眼镜、表情和原文字；不把从头再画横版当作同母本延展。
 
-独立封面按主 Skill 逐版审核；`personal-ip-video-loop` 用 `paired_draft`：内部从 3:4 三案中选定母本 → 内置编辑延展 4:3 → 两张并排审核。没有用户批准就不写批准记录；这一路线不依赖 AutoCrew 的 `draft_ratios`。
+独立封面按主 Skill 逐版审核；`personal-ip-video-loop` 用 `paired_draft`：转录明确主旨即请本人定字 → 逐字生成 3:4 母本 → 内置编辑延展 4:3 → 立即并排给本人审核。没有用户批准就不写批准记录；这一路线不依赖 AutoCrew 的 `draft_ratios`。
 
 ## AutoCrew 内容与可选 API 分支
 

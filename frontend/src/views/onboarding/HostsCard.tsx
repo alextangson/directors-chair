@@ -88,12 +88,13 @@ export function HostsCard() {
   return (
     <section className="set-zone" data-zone="hosts">
       <div className="set-head">
-        <h3 className="serif set-title">宿主 · Claude Code / Codex / WorkBuddy</h3>
+        <h3 className="serif set-title">桌面助手</h3>
         <span className="chip">{hosts ? (connected ? `${connected} 个已接上` : "还没接") : "…"}</span>
       </div>
-      <p className="muted int-line">让你电脑上的 AI 直接用导演椅：写稿、审稿、剪辑、发布都能做；审片、认稿、选封面、「我发了」只有你在这里点。</p>
-      {error && <p className="set-test-fail">没查到宿主状态：{error}</p>}
+      <p className="muted int-line">默认助手接收「开始写」的指令。Codex 负责组织创作，Gemini 写初稿。你可以在对话或工作台选封面、审成片。</p>
+      {error && <p className="set-test-fail">没查到连接状态：{error}</p>}
       {hosts?.map((h) => <HostRow key={h.host} h={h} reload={() => void load()} isDefault={h.host === writingHost && writers.includes(h.host)} canDefault={writers.includes(h.host)} />)}
+      <details className="cs-fold"><summary>管理访问令牌和命令行连接</summary>
       {others.map((t) => (
         <div key={t.host} className="row">
           <span className="row-title">{hostLabel(t.host)}</span>
@@ -102,6 +103,7 @@ export function HostsCard() {
         </div>
       ))}
       <p className="muted int-line">命令行也行：<code>npx autocrew connect claude</code>（或 codex / workbuddy），<code>npx autocrew connect --list</code> 看谁接上了。</p>
+      </details>
     </section>
   );
 }

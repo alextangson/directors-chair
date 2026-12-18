@@ -654,9 +654,9 @@ export function ChatDock(props: {
         // 没配钥匙：旧对话照常能看（spec §2.4），只把输入框换成去设置填钥匙
         <div className="chat-compose chat-nokey">
           <p className="muted">
-            聊天用你自己的模型钥匙，在{" "}
+            桌面助手可以直接用。要在这里聊天，请先到{" "}
             <a href="#" onClick={(e) => { e.preventDefault(); props.nav?.({ view: "settings", tab: "models" }); }}>设置 → 模型</a>
-            {" "}里填
+            {" "}配置内置聊天。
           </p>
         </div>
       ) : (

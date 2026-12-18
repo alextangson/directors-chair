@@ -12,12 +12,13 @@ import { verifyQuote } from "../modules/draft/verify-quote.js";
 import type { DraftFeedbackInput, DraftFeedbackRecord } from "../modules/draft/draft-feedback.js";
 import { bodyHash, currentVersion, draftNextNote, needsOpening, workbenchUrl, type DraftReviewNote, type TestReadRecord } from "../modules/draft/draft-types.js";
 import type { RivalPickInput, TestReadInput } from "../modules/draft/draft-args-extra.js";
+import { writingKey } from "./draft-brief.js";
 import { fail, withVersion } from "./draft-version.js";
 import { INVALID, type DraftArgs } from "./draft-args.js";
 import { pickRefusal, recordPick, rivalAuthor } from "./draft-rival.js";
 import { rivalTally } from "../modules/draft/rival-store.js";
 
-/** 这一版记在谁名下：比稿选中 Gemini 那版时记 Gemini 和模型名，其余是调用方 */
+/** 这一版记在谁名下：首稿由宿主按真实回执报告模型，盲比按服务端获选稿标记，其余沿用调用方 */
 type Author = { host: string; writtenBy: Content["writtenBy"]; note: string };
 
 type R = Record<string, unknown>;
@@ -100,6 +101,9 @@ async function writeVersion(a: DraftArgs, c: Content, tx: ContentTx, by?: Author
 }
 
 function argRefusal(a: DraftArgs): R | null {
+  if (a.geminiModel !== undefined && (!a.briefId || a.rivalPick || !/^gemini-[a-z0-9][a-z0-9._-]{0,95}$/i.test(a.geminiModel))) {
+    return fail("bad_param", "仅在按简报存首稿时带 brief_id 和实际的 gemini_model，不能与比稿混用");
+  }
   if (a.reviewNotes === INVALID) return fail("bad_param", "review_notes 解析不了：传一段文字，或一个 JSON 对象 / 数组（不超过 2 万字）");
   if (typeof a.feedback === "string") return fail("bad_param", a.feedback);
   if (typeof a.testRead === "string") return fail("bad_param", a.testRead);
@@ -123,13 +127,22 @@ export async function draftSave(a: DraftArgs): Promise<R> {
   if (bad) return bad;
   const r = await withVersion(a, async (c, tx) => {
     const real = await isRealDraft(c, a.dataDir);
+    if (a.briefId !== undefined && (real || a.briefId !== writingKey(c))) {
+      return fail("brief_changed", "这份首稿材料已经失效。重读进度和最新依据，不覆盖现有正文");
+    }
     // 第一版是按立意写的，没有意见可记
     if (a.feedback && !real) return fail("bad_param", "feedback 只在已有一版正文之后收：第一版按立意写，不带 feedback；开头阶段的意见用 opening 记");
     if (!real && needsOpening(c.draftPath?.angle)) return fail("needs_opening", "还没选开头：先给创始人 3 个开头挑（opening{candidates}），他选了用 opening{opening, founder_words} 记下，再写全文", { next_action: { tool: "autocrew_draft", params: { action: "opening", content_id: c.id } } });
     // 选 Gemini 那版时带的 test_read 是它那版的试读，正文本来就和当前版不同
     const rivalBody = typeof a.rivalPick === "object" && a.rivalPick.picked === "rival";
     if (a.testRead && a.body !== c.body && real && !rivalBody) return fail("bad_param", "test_read 要附在它读的那一版上：body 传试读时读的那一版正文原文（和当前版一样），改过的稿先 save 再试读");
-    return a.rivalPick ? pickVersion(a, c, tx) : writeVersion(a, c, tx);
+    if (a.rivalPick) return pickVersion(a, c, tx);
+    // Host-reported authorship. Preserve the submitting host for attribution and first-body checks.
+    const author: Author | undefined = a.geminiModel ? {
+      host: a.host, writtenBy: { kind: "engine", provider: "gemini", model: a.geminiModel },
+      note: `Gemini 首稿（${a.geminiModel}，${a.host} 提交）`,
+    } : undefined;
+    return writeVersion(a, c, tx, author);
   });
   // 已出过定稿清单的稿又改了：退回写作中（锁外推进，状态机照常校验）
   if (r.ok && r.status === "draft_ready" && r.body_changed) await transitionStatus(a.contentId!, "drafting", { host: a.host }, a.dataDir);

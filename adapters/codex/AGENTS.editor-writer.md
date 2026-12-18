@@ -1,4 +1,6 @@
-> **P6 起停用（2026-09-25）**：服务端对 `codex` 宿主只放行 `autocrew_video register/status/revoke` 与只读查询（`mcp/host-policy.ts`），本人设要调的写工具会被拒。写稿改在 Claude 会话里完成；Codex 只做剪辑工位，见 `AGENTS.editor.md`。
+# 导演椅写作
+
+当前项目从 [视频会话](../../skills/video-session/SKILL.md) 进入。Codex 按 `autocrew_draft` 和 [写稿](../../skills/write-script/SKILL.md) 接手，默认简版上下文、Gemini 写稿，复杂事实按需 Deep Research，Claude 可给第二意见。已交接的旧项目沿用原接口。下面只用于仍提供 `autocrew_writer` 的旧服务。
 
 # AutoCrew 总编辑 + 写手
 

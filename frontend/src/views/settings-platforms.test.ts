@@ -77,13 +77,22 @@ describe("运营平台标签", () => {
 });
 
 describe("设置默认标签与校准页链接", () => {
-  it("不带标签进设置默认落在运营平台", async () => {
+  it("常用设置先展示运营平台，选择平台进入原来的勾选页，返回保留选择", async () => {
     stored = ["douyin"];
     const { Settings } = await import("./Settings");
     await act(async () => { root.render(createElement(Settings)); });
     await settle();
+    expect(el.textContent).toContain("默认平台");
+    expect(el.querySelector(".cs-logos")?.textContent).toContain("抖音");
+    const select = [...el.querySelectorAll("button")].find(b => b.textContent === "选择平台")!;
+    await act(async () => select.click());
+    await settle();
     expect(el.querySelector(".set-tabs .nav-on")?.textContent).toBe("运营平台");
     expect(el.textContent).toContain("中文视频");
+    await click(box("小红书"));
+    await act(async () => el.querySelector<HTMLButtonElement>(".cs-back")!.click());
+    await settle();
+    expect(el.querySelector(".cs-logos")?.textContent).toContain("小红书");
   });
 
   it("校准页不再放席位 chip，只给跳去设置的链接", async () => {

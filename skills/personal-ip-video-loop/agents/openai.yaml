@@ -1,6 +1,6 @@
 interface:
-  display_name: "个人 IP 视频闭环"
-  short_description: "四次审核完成粗剪、B-roll、成片与双尺寸封面"
-  default_prompt: "Use $personal-ip-video-loop to turn my original talking-head footage into an editable final video and paired covers with only four review gates."
+  display_name: "个人 IP 视频剪辑"
+  short_description: "从口播转录开始，提前选标题与封面，审片后核对账号排期"
+  default_prompt: "用 $personal-ip-video-loop 剪这条口播。转录后先给我选封面字，剪辑继续，封面和成片分别给我看。"
 policy:
   allow_implicit_invocation: true

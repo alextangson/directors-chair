@@ -211,6 +211,7 @@
        "publish",
        "storyboard",
        "clean_master",
+       "封面标题",
        "粗剪",
        "分镜",
        "样片",
@@ -571,6 +572,7 @@
        "exemplars",
        "angle",
        "opening",
+       "writing_brief",
        "save",
        "verify_quote",
        "prepare_final",
@@ -584,6 +586,9 @@
       "type": "integer"
      },
      "body": {
+      "type": "string"
+     },
+     "brief_id": {
       "type": "string"
      },
      "candidates": {
@@ -637,6 +642,13 @@
      "content_id": {
       "type": "string"
      },
+     "context_mode": {
+      "type": "string",
+      "enum": [
+       "compact",
+       "full"
+      ]
+     },
      "exemplar_id": {
       "type": "string"
      },
@@ -646,6 +658,9 @@
       "type": "string"
      },
      "founder_words": {
+      "type": "string"
+     },
+     "gemini_model": {
       "type": "string"
      },
      "genre": {
@@ -3160,6 +3175,7 @@
        "publish",
        "storyboard",
        "clean_master",
+       "封面标题",
        "粗剪",
        "分镜",
        "样片",
@@ -3520,6 +3536,7 @@
        "exemplars",
        "angle",
        "opening",
+       "writing_brief",
        "save",
        "verify_quote",
        "prepare_final",
@@ -3533,6 +3550,9 @@
       "type": "integer"
      },
      "body": {
+      "type": "string"
+     },
+     "brief_id": {
       "type": "string"
      },
      "candidates": {
@@ -3586,6 +3606,13 @@
      "content_id": {
       "type": "string"
      },
+     "context_mode": {
+      "type": "string",
+      "enum": [
+       "compact",
+       "full"
+      ]
+     },
      "exemplar_id": {
       "type": "string"
      },
@@ -3595,6 +3622,9 @@
       "type": "string"
      },
      "founder_words": {
+      "type": "string"
+     },
+     "gemini_model": {
       "type": "string"
      },
      "genre": {

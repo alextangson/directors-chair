@@ -10,12 +10,14 @@ import { draftAngle, draftExemplars } from "./draft-angle.js";
 import { draftOpening } from "./draft-opening.js";
 import { draftFeedbackHistory, draftProposePromotion } from "./draft-learn.js";
 import { draftPrepareFinal } from "./draft-prepare.js";
+import { draftWritingBrief } from "./draft-brief.js";
 import { draftRival } from "./draft-rival.js";
 
-const ACTIONS = ["start", "exemplars", "angle", "opening", "save", "verify_quote", "prepare_final", "feedback_history", "propose_promotion", "rival"] as const;
+const ACTIONS = ["start", "exemplars", "angle", "opening", "writing_brief", "save", "verify_quote", "prepare_final", "feedback_history", "propose_promotion", "rival"] as const;
 
 export const DRAFT_DESCRIPTION =
   "抖音口播从灵感写到定稿（write-script 技能按步骤调用）。start{inspiration,topic_id?} 建稿或 start{content_id} 接手，返回档案、爆款、同系列、一手材料（firsthand）、口吻参考（voice_refs）、锁住的范文与写法和当前 version；" +
+  "start 传 context_mode=compact 略去整份历史材料。writing_brief{content_id,base_version,note?} 准备首稿输入，note 可写时长要求，不调模型，保存首稿时带回 brief_id，Gemini 写成才报 gemini_model；" +
   "verify_quote{content_id,url,quote} 抓网页逐字核引文进证据台账；" +
   "exemplars{genre,content_id?} 出立意卡前按体裁预览范文全文（只读）；" +
   "angle{content_id,base_version,genre,exemplars,main_line,for_whom,opening,why_viral,chain,founder_words,chosen_option?} 记立意与体裁，锁住手册、卡上引用的范文和写法版本；" +
@@ -28,6 +30,9 @@ export const DRAFT_DESCRIPTION =
 export const draftSchema = Type.Object({
   action: Type.Unsafe<(typeof ACTIONS)[number]>({ type: "string", enum: [...ACTIONS], description: "按 write-script 技能的步骤调用" }),
   content_id: Type.Optional(Type.String({ description: "start 返回的稿件 id" })),
+  context_mode: Type.Optional(Type.String({ enum: ["compact", "full"], description: "start / angle 精简或完整上下文" })),
+  brief_id: Type.Optional(Type.String({ description: "按 writing_brief 存首稿时原样带回" })),
+  gemini_model: Type.Optional(Type.String({ description: "仅带 brief_id 存首稿时，填写 Gemini 实际主笔模型名" })),
   topic_id: Type.Optional(Type.String({ description: "start：复用的已有选题 id" })),
   base_version: Type.Optional(Type.Integer({ description: "你最后读到的版本号；save / angle / prepare_final 必带；propose_promotion target=playbook 时是你改的那份手册的版本号" })),
   inspiration: Type.Optional(Type.String({ description: "start：创始人的一句灵感原话" })),
@@ -52,7 +57,7 @@ export const draftSchema = Type.Object({
   exemplar_id: Type.Optional(Type.String({ description: "propose_promotion target=exemplar：哪篇范文" })),
   title: Type.Optional(Type.String({ description: "save：标题" })),
   body: Type.Optional(Type.String({ description: "save：全文（纯朗读正文）" })),
-  note: Type.Optional(Type.String({ description: "save：这一版改了什么；propose_promotion：为什么升级" })),
+  note: Type.Optional(Type.String({ description: "writing_brief：时长或篇幅要求；save：这一版改了什么；propose_promotion：为什么升级" })),
   review_notes: Type.Optional(Type.Unknown({ description: "save：旧版 Codex 审稿结果（已由观众试读替代，旧会话照收）" })),
   feedback: Type.Optional(Type.Unknown({ description: "save：创始人这次的意见 {founder_words: 原话逐字, chosen_option?: 原话只是选项代号时带那个选项全文}；第一版不收，开头阶段的意见用 opening 记" })),
   rival_id: Type.Optional(Type.String({ description: "rival：取哪次比稿的结果（启动时回的 rival_id）" })),
@@ -65,7 +70,7 @@ export const draftSchema = Type.Object({
 });
 
 const HANDLERS: Record<string, (a: ReturnType<typeof draftArgs>) => Promise<Record<string, unknown>>> = {
-  start: draftStart, exemplars: draftExemplars, angle: draftAngle, opening: draftOpening, save: draftSave, verify_quote: draftVerifyQuote,
+  start: draftStart, writing_brief: draftWritingBrief, exemplars: draftExemplars, angle: draftAngle, opening: draftOpening, save: draftSave, verify_quote: draftVerifyQuote,
   prepare_final: draftPrepareFinal, feedback_history: draftFeedbackHistory, propose_promotion: draftProposePromotion, rival: draftRival,
 };
 

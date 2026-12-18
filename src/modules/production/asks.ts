@@ -2,11 +2,11 @@
  * 剪辑途中的请示（spec 2026-09-30-review-inbox §5）。
  *
  * - agent：`ask` 发起（2–4 个带 id 的选项、附件必须在本条项目内并记下 sha；分镜请示绑分镜快照）、
- *   `withdraw_ask` 撤回、`answer_ask` 转述创始人在聊天里的原话（花费 / 分镜不收转述）。
+ *   `withdraw_ask` 撤回、`answer_ask` 转述创始人在聊天里的原话（包括花费和分镜）。
  * - 创始人：在「等你拍板」里答（决定 ask_answer，via=founder）、撤回 agent 的转述（24 小时内）。
  * - 同条同 kind 的未答旧请示被新请示取代；取代 / 撤回 / 关闭（稿重开、归档、删除）之后的回答一律拒。
  */
-import { provenanceFields } from "./decision-provenance.js";
+import { currentProvenance, provenanceFields } from "./decision-provenance.js";
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -31,7 +31,6 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : type
 export const REPORTED_UNDO_MS = 24 * 3600_000;
 /** 分镜请示里表示「通过」的选项 id：答它 = 同时写分镜决定 */
 export const STORYBOARD_APPROVE = "approve";
-/** 转述不收的请示：花费一旦发生撤不回；分镜通过会写分镜决定（§5.3） */
 
 // ---- 参数正规化（中转端点会把数组 / 对象序列化成字符串） ----
 
@@ -213,7 +212,9 @@ export async function executeAsk(params: Record<string, unknown>): Promise<Resul
       return { value: { ask, replaced: replaced.map((x) => x.id) }, events: [{ type: "ask_opened", detail: { ask_id: ask.id, kind, by: ctx.host, superseded: replaced.map((x) => x.id) } }] };
     });
     return { ok: true, ask_id: r.value.ask.id, state: "open", ...(r.value.replaced.length ? { superseded: r.value.replaced } : {}),
-      next_action: "已放进创始人的「等你拍板」。现在就在聊天里把问题、选项和附件给创始人看；他答了，用 answer_ask{ask_id, option_id, founder_quote:他的原话逐字}（或 autocrew_review_inbox decide answer_ask）记下，他的话对不上唯一一个选项就先问清。也可以用 autocrew_content summary 看 asks[] 里的答复（带 asks_offset 翻页）。" };
+      next_action: kind === "封面标题"
+        ? "现在就把保留的主张、证据和选项发到对话里请创始人选字。等答复时继续剪辑，先不出封面。answer_ask 记原话，自拟标题选 custom 并在 note 写标题原文。"
+        : "已放进创始人的「等你拍板」。现在就在聊天里把问题、选项和附件给创始人看；他答了，用 answer_ask{ask_id, option_id, founder_quote:他的原话逐字}（或 autocrew_review_inbox decide answer_ask）记下，他的话对不上唯一一个选项就先问清。也可以用 autocrew_content summary 看 asks[] 里的答复（带 asks_offset 翻页）。" };
   });
 }
 
@@ -246,23 +247,25 @@ export async function executeAnswerAsk(params: Record<string, unknown>): Promise
   if ("err" in ctx) return ctx.err;
   const askId = str(params.ask_id), optionId = str(params.option_id), quote = str(params.founder_quote);
   if (!quote) return fail("bad_param", "answer_ask 要带 founder_quote：创始人在聊天里的原话，逐字");
-  const [{ readInbox }, { scopedId }, { chatDecide }, { readRequest }, { requesterOf }] = await Promise.all([import("./inbox-read.js"), import("./inbox.js"),
+  const [{ readInbox }, { scopedId }, { chatDecide }, { readRequest, isRequestId }, { requesterOf }] = await Promise.all([import("./inbox-read.js"), import("./inbox.js"),
     import("./chat-approval/decide.js"), import("./chat-approval/requests.js"), import("./chat-approval/view.js")]);
   const itemId = scopedId(ctx.content.id, `ask:${askId}`);
   const note = str(params.note);
   // 自动请求号按完整请求算（请示、选项、原话、补充的话、发起方）：换了会话或多了一句话不会撞上旧的失败记录
   const auto = JSON.stringify([askId, optionId, quote, note, requesterOf(ctx.host, ctx.session)]);
   const requestId = str(params.request_id) || `ans-${crypto.createHash("sha256").update(auto).digest("hex").slice(0, 32)}`;
+  if (!isRequestId(requestId)) return fail("invalid_params", "回答的 request_id 只能用 1–100 位字母、数字、-、_");
   const item = (await readInbox(ctx.dataDir, { contentId: ctx.content.id })).items.find((x) => x.item_id === itemId && x.type === "ask");
+  let gen = item?.gen;
   if (!item) {
-    // 答过之后条目就没了：同一请求号已提交 → 交给 chatDecide 回放；同一回答（旧转述或对话记过的）→ 回放；答的不一样才算关了
-    // 代次已经拿不到了（条目没了），按请求记录回放：同号、同一件请示才算
+    // 恢复原代次，让 chatDecide 按完整请求比对原话、选项和自拟标题。
     const prior = await readRequest(ctx.dataDir, requestId);
-    if (prior?.state === "committed" && prior.binding?.item_id === itemId && prior.result) return withAsk({ ...prior.result, replayed: true }, askId);
-    return closedOrReplayed(ctx, askId, optionId, quote);
+    if (prior?.binding && prior.binding.item_id !== itemId) return fail("request_conflict", "这个请求号已用于另一件请示");
+    gen = prior?.binding?.gen;
   }
-  if (item.detail.attachments_changed === true) return fail("attachments_changed", "附件变过，请重新发请示（问你的那份已经不是现在盘上的这份了）");
-  const r = await chatDecide({ item_id: itemId, gen: item.gen, decision: "answer_ask", option_id: optionId || undefined, note: note || undefined,
+  if (!gen) return closedOrReplayed(ctx, askId, optionId, quote, note);
+  if (item?.detail.attachments_changed === true) return fail("attachments_changed", "附件变过，请重新发请示（问你的那份已经不是现在盘上的这份了）");
+  const r = await chatDecide({ item_id: itemId, gen, decision: "answer_ask", option_id: optionId || undefined, note: note || undefined,
     founder_words: quote, request_id: requestId, host: ctx.host, session: ctx.session }, ctx.dataDir);
   return withAsk(r, askId);
 }
@@ -270,13 +273,13 @@ export async function executeAnswerAsk(params: Record<string, unknown>): Promise
 const withAsk = (r: Result, askId: string): Result => (r.ok === true ? { ...r, ask_id: askId, state: "answered", via: "chat" } : { ...r, ask_id: askId });
 
 /** 条目不在了：同一个回答已经记过（旧的 agent 转述 / 对话里记的）→ 回放；答的不一样 / 关了 → ask_closed；没这件 → not_found */
-async function closedOrReplayed(ctx: AgentCtx, askId: string, optionId: string, quote: string): Promise<Result> {
+async function closedOrReplayed(ctx: AgentCtx, askId: string, optionId: string, quote: string, note: string): Promise<Result> {
   const doc = await readProductionDocOrEmpty(ctx.content.id, ctx.dataDir);
   const ask = (doc.asks ?? []).find((x) => x.id === askId);
   if (!ask) return fail("not_found", `没有这件请示：${askId}`);
   const a = ask.answer;
   const said = a?.via === "agent_reported" ? a.quote : doc.decisions.find((d) => d.id === a?.decision_id)?.founder_words;
-  if (ask.state === "answered" && a?.option_id === optionId && said === quote) return { ok: true, ask_id: askId, state: "answered", via: a.via === "agent_reported" ? "agent_reported" : "chat", replayed: true };
+  if (ask.state === "answered" && a?.option_id === optionId && said === quote && (a.note ?? "") === note) return { ok: true, ask_id: askId, state: "answered", via: a.via === "agent_reported" ? "agent_reported" : "chat", replayed: true };
   return fail("ask_closed", answerable(ask, doc, ctx.content) ?? "这件请示已经答过了（答的不是这个）");
 }
 
@@ -289,6 +292,13 @@ export async function founderAnswer(content: Content, dataDir: string, askId: st
   const blocked = await answerBlocked(ask, doc, content, dataDir);
   if (blocked) return blocked;
   if (!ask!.options.some((o) => o.id === optionId)) return fail("bad_request", "这个选项不在这件请示里，刷新再看");
+  if (ask!.kind === "封面标题" && optionId === "custom" && (!note.trim() || Array.from(note.trim()).length > 80)) {
+    return fail("bad_request", "请在补充说明里填入你要放上封面的原文，最多 80 字");
+  }
+  const quote = currentProvenance()?.founder_words;
+  if (ask!.kind === "封面标题" && optionId === "custom" && quote && !quote.includes(note.trim())) {
+    return fail("bad_request", "自写的封面标题必须逐字来自创始人原话");
+  }
   const root = contentRoot(content.id, dataDir);
   let storyboardApproval: Omit<Decision, "id" | "round" | "at" | "source"> | null = null;
   if (ask!.storyboard) {

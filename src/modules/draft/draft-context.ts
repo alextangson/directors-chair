@@ -128,6 +128,14 @@ async function founderSaid(topic: Topic, dataDir?: string): Promise<Array<{ sour
     .map(([source, text]) => ({ source, text: text!.trim() }));
 }
 
+/** Compact path: do not scan the transcript and voice archives to throw them away. */
+export async function founderInput(topic: Topic | null, dataDir?: string, inspiration?: string) {
+  return { firsthand: {
+    founder_words: inspiration || (topic && founderTopicText(topic)) || null,
+    founder_said: topic ? await founderSaid(topic, dataDir) : [],
+  } };
+}
+
 /** 本选题那几条稿的真实转写（作品绑定的项目里）：他亲口说过的，是一手材料 */
 function sameTopicTranscripts(all: FounderTranscript[], topicContentIds: Set<string>) {
   return all.filter((t) => topicContentIds.has(t.content_id))

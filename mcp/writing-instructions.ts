@@ -1,7 +1,7 @@
 /** The MCP host receives this workflow without needing repository skills. */
 export const WRITING_INSTRUCTIONS = [
-  "导演椅的调研、立意、写作、语义审稿默认全部由当前宿主模型完成；产品负责任务、抓页验引文、确定性检查和保存。普通 MCP 流程无需配置 engine。",
-  "抖音口播新稿走 autocrew_draft（write-script 技能的 6 步）：start → verify_quote 核引文 → angle（创始人原话 + 体裁 genre，按那本手册写）→ save（带 base_version）→ 改 → prepare_final，「定了」由创始人在工作台点。下面的 workflow / writer 流程用于其他平台。",
+  "宿主负责取舍、核实和交付。个人 IP 口播按 write-script 用 Gemini 主笔，复杂问题按需 Deep Research，Claude 只在需要第二意见时参与。未授权的付费或敏感资料外发先停。产品负责任务、抓页验引文、确定性检查和保存。普通 MCP 流程无需配置 engine。",
+  "抖音口播新稿走 autocrew_draft（write-script 技能）：start → verify_quote 核引文 → angle（创始人原话 + 体裁 genre，按那本手册写）→ opening 定开头 → writing_brief 备主笔材料 → save（带 base_version）→ 改 → prepare_final，「定了」由创始人在工作台点。下面的 workflow / writer 流程用于其他平台。",
   "用户提出新稿需求：从对话整理完整 requirements，复用或用 autocrew_topic create 建立选题，然后调用 autocrew_workflow prepare{topic_id,platform,requirements}。不要直接 generate、workflow write 或 content save。",
   "prepare 返回的 research_task 已带 task_id 和本阶段任务包，照做后按 next_action 提交，不能轮询等待后台模型。所有后续 scout 研究动作带 topic_id 和 task_id。",
   "用宿主自己的搜索工具查来源，再用 scout read_page{perspective,url} 直接抓页；导演椅不做搜索，不需要搜索 key。cite{source_id,claim,quote} 由产品核对抓取正文中的逐字引文；claim_offline{claim,reason} 明确记录未核验主张，不能冒充验证来源。",
@@ -27,14 +27,7 @@ export const WRITING_INSTRUCTIONS = [
  * 完整守则在资源 autocrew://writing-guide，工具细节在 autocrew://tool-guide/<工具名>，漏了步骤由工具返回的 next_action 拦住。
  */
 export const MCP_INSTRUCTIONS = [
-  "这里是导演椅（Director's Chair，原名 AutoCrew）：创作者说「导演椅」指的就是这套 autocrew_* 工具。",
-  "导演椅是创作者的编辑部：调研、立意、写作、审稿由你（当前宿主模型）完成；导演椅负责任务、抓页验引文、确定性检查和保存。",
-  "动笔前先读资源 autocrew://writing-guide（写作守则）；某个工具怎么用，读 autocrew://tool-guide/<工具名>。",
-  "抖音口播新稿走 autocrew_draft（write-script 技能）：start → 调研并 verify_quote 核引文 → 创始人选立意与体裁 angle → save（带 base_version）→ 按意见改 → prepare_final，把工作台链接给创始人点「定了」。",
-  "其他平台写新稿先开选题会（topic-meeting 技能）：autocrew_topic 复用或建选题（只有一句灵感就 prepare 带 inspiration）→ autocrew_workflow prepare → 按 research_task 用 autocrew_scout 五路调研（视角可 claim 后派子代理并行）→ 出 3–4 张立意卡 → 创始人用原话定，workflow select_angle 带 founder_words → autocrew_writer pack 领包写稿 → writer submit → autocrew_review_desk submit 审稿。没有跳过调研或选卡的通道。",
-  "每一步都照返回里的 next_action 走；被拒时读 error 和 next_action 改正后再调，不要绕开。不要直接 content save 新稿或用 generate 代写。",
-  "requirements 保留创作者原话里的提纲、篇幅、口吻、必写和禁写；只用有依据的事实，不编造亲历。",
-  "pack 之后对这篇的每次写都带上 claim_token；被别的会话占着（claim_held）就如实告诉创作者，不要抢。",
-  "只查进度用 autocrew_content summary；要正文才用 get。",
-  "发布、删稿等动作可能需要创作者批准；存盘失败就停下报告原始错误。",
+  "导演椅（AutoCrew）。进度看 autocrew_content summary。工具细节按需读 autocrew://tool-guide/<工具名>。",
+  "抖音口播走 write-script 与 autocrew_draft，start 和 angle 带 context_mode=compact。先核引文、定立意和开头，再用 Gemini 写一版。复杂事实按需 Deep Research，Claude 只给第二意见。其他平台读 autocrew://writing-guide，autocrew_workflow prepare 后照 next_action 走。",
+  "剪辑按 personal-ip-video-loop，转录明确保留主旨即问封面标题，等回复时继续剪。封面与成片分别由本人确认。按账号排期备包，发布须有明确授权。存盘失败报告原错。",
 ].join("\n");

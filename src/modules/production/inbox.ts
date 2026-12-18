@@ -13,6 +13,7 @@ import { bodyHash } from "../../storage/production-store.js";
 import type { Ask, Fact, InboxConsumption, ProductionDoc } from "../../storage/production-types.js";
 import { platformLabel } from "../../desktop/platform-label.js";
 import { askStatus, REPORTED_UNDO_MS } from "./asks.js";
+import { groupWording } from "./cover-title.js";
 import { validCoverGroups, type GroupView } from "./cover-groups.js";
 import { cutRejectNote, publishReceipts, validCoverApproval, validCutApproval } from "./derive.js";
 import type { Explanation } from "./explain.js";
@@ -136,7 +137,9 @@ function openAsk(a: Ask, attachmentsChanged: boolean): Draft {
     item_id: `ask:${a.id}`, type: "ask", summary: `${label}想问你：${a.question}`, waiting: who(a.by?.host), agent_waiting: true, since: a.at, rank: 0,
     // 附件变过（verifier 2a P2）：这件请示答不了，给「让 X 重发」，agent 在 asks[] 里看到 stale_attachment
     actions: attachmentsChanged ? [{ action: "ask_resend", label: `让 ${label} 重发`, role: "primary" as const, params: { ask_id: a.id } }]
-      : a.options.map((o) => ({ action: "answer_ask", label: o.label, role: "secondary" as const, params: { ask_id: a.id, option_id: o.id }, note: "optional" as const, placeholder: "比如：就这样，但配乐再轻一点" })),
+      : a.options.map((o) => ({ action: "answer_ask", label: o.label, role: "secondary" as const, params: { ask_id: a.id, option_id: o.id }, ...(a.kind === "封面标题" && o.id === "custom"
+        ? { note: "required" as const, placeholder: "输入要放上封面的完整标题" }
+        : { note: "optional" as const, placeholder: "比如：就这样，但配乐再轻一点" }) })),
     ...(attachmentsChanged ? { summary: `附件变过，请重新发请示（${label}问的：${a.question}）` } : {}),
     detail: { ask_id: a.id, kind: a.kind, question: a.question, options: a.options, attachments: a.attachments.map((x, i) => ({ index: i, name: path.basename(x.path), html: /\.html?$/i.test(x.path) })),
       attachments_changed: attachmentsChanged, ...(a.storyboard ? { storyboard_fact_id: a.storyboard.fact_id } : {}), reported_allowed: a.kind !== "花费" && a.kind !== "分镜" },
@@ -199,8 +202,8 @@ function cutItem(doc: ProductionDoc, content: Content): Draft | null {
 
 // ---- 封面 ----
 
-const groupView = (g: GroupView, i: number, approved: boolean, fallback: string) => ({
-  group_id: g.group.id, label: i === 0 ? "最新一组" : i === 1 ? "上一组" : `往前第 ${i} 组`, at: g.at, text: g.text?.trim() ? g.text : fallback, approved, host_label: hostLabel(g.group.by?.host ?? g.slots["3:4"][0]?.by?.host),
+const groupView = (g: GroupView, i: number, approved: boolean, text: string) => ({
+  group_id: g.group.id, label: i === 0 ? "最新一组" : i === 1 ? "上一组" : `往前第 ${i} 组`, at: g.at, text, approved, host_label: hostLabel(g.group.by?.host ?? g.slots["3:4"][0]?.by?.host),
   "3:4": g.slots["3:4"][0] ? { fact_id: g.slots["3:4"][0].id, sha256: g.slots["3:4"][0].sha256 } : null,
   "4:3": g.slots["4:3"][0] ? { fact_id: g.slots["4:3"][0].id, sha256: g.slots["4:3"][0].sha256 } : null,
 });
@@ -223,15 +226,15 @@ function coverItem(doc: ProductionDoc, content: Content, handoffText = ""): Draf
   const newer = ok ? complete.filter((g) => !isApproved(g) && g.at > ok.at) : [];
   if (ok && !newer.length) return null;
   const top = ok ? newer[0] : complete[0];
-  const textOf = (g: GroupView) => (g.text?.trim() ? g.text : handoffText);
+  const textOf = groupWording(doc, handoffText);
   return {
-    item_id: `cover:r${doc.round}`, type: "cover_pick", summary: ok ? "新的一组封面做好了，要不要换" : "封面做好了，挑一张", waiting: who(top.group.by?.host), agent_waiting: false, since: top.at, rank: 1,
+    item_id: `cover:r${doc.round}`, type: "cover_pick", summary: ok ? "新的一组封面做好了，要不要换" : "横竖封面做好了，选一组", waiting: who(top.group.by?.host), agent_waiting: false, since: top.at, rank: 1,
     actions: [
       { action: "pick_cover", label: "用这组", role: "primary", params: { group_id: top.group.id, cover_text: textOf(top) } },
       { action: "reject_cover", label: "还要改…", role: "secondary", note: "required", placeholder: "比如：字再大一点，换张笑的照片" },
       { action: "retire_cover_group", label: "这组不要了", role: "quiet", params: { group_id: top.group.id } },
     ],
-    detail: { groups: complete.map((g, i) => groupView(g, i, isApproved(g), handoffText)), incomplete_note: incompleteNote(groups) },
+    detail: { groups: complete.map((g, i) => groupView(g, i, isApproved(g), textOf(g))), incomplete_note: incompleteNote(groups) },
     snapshot: [doc.round, bodyHash(content.body), complete.map((g) => [g.group.id, g.slots["3:4"][0].sha256, g.slots["4:3"][0].sha256, textOf(g)]), ok?.id ?? null, revokesOf(doc, "cover_approval")],
   };
 }

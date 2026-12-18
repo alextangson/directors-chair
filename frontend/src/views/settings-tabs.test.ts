@@ -10,6 +10,7 @@ vi.mock("./SettingsStorage", () => ({ SettingsStorage: stub("storage") }));
 vi.mock("./SettingsJianying", () => ({ SettingsJianying: stub("jianying") }));
 vi.mock("./SettingsArollSources", () => ({ SettingsArollSources: stub("aroll") }));
 vi.mock("./SettingsAsr", () => ({ SettingsAsr: stub("asr") }));
+vi.mock("./onboarding/HostsCard", () => ({ HostsCard: stub("hosts") }));
 vi.mock("./Integrations", () => ({ Integrations: stub("integrations") }));
 vi.mock("./SettingsPublishGate", () => ({ SettingsPublishGate: stub("publish-gate") }));
 vi.mock("./SettingsVoice", () => ({ SettingsVoice: stub("voice") }));
@@ -30,7 +31,7 @@ beforeEach(() => {
 afterEach(async () => { await act(async () => { root.unmount(); }); el.remove(); });
 
 const stubs = () => [...el.querySelectorAll("[data-stub]")].map((n) => n.getAttribute("data-stub"));
-async function show(tab: "models" | "local") {
+async function show(tab: "models" | "local" | "integrations") {
   await act(async () => { root.render(createElement(Settings, { tab, nav: () => {} })); });
   await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
 }
@@ -39,6 +40,22 @@ describe("设置标签", () => {
   it("顺序：运营平台 · 模型 · 本机 · 接入更多 · 数据回流", async () => {
     await show("models");
     expect([...el.querySelectorAll(".set-tabs button")].map((b) => b.textContent)).toEqual(["运营平台", "模型", "本机", "接入更多", "数据回流"]);
+  });
+
+  it("连接页默认只读取桌面助手，展开其他服务才读取对应配置，收起时保留输入", async () => {
+    await show("integrations");
+    expect(stubs()).toEqual(["hosts"]);
+    const sections = el.querySelectorAll<HTMLDetailsElement>("details.cs-area");
+    expect(sections).toHaveLength(3);
+    for (const section of sections) {
+      await act(async () => {
+        section.open = true;
+        section.dispatchEvent(new Event("toggle"));
+      });
+    }
+    expect(stubs()).toEqual(["hosts", "publish-gate", "voice", "integrations"]);
+    await act(async () => { sections[0].open = false; });
+    expect(stubs()).toContain("publish-gate");
   });
 
   it("模型页只放端点那一块", async () => {

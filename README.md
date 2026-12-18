@@ -90,7 +90,7 @@ npm run restart
 
 配置只有**一张端点表**：填过的每个端点（地址 + Key + 模型清单）在里面存一份，主端点、备用端点、四个岗位、对话里的模型切换器全部指向它——同一把 Key 不用填四遍。
 
-要用内置引擎，打开工作台的「设置 → 模型 → 模型 · 端点与岗位」，最少填一个端点：主端点必填，其余全可缺省。只靠接上的 Claude Code / Codex / WorkBuddy 写稿可以一个都不填（但工作台右栏的对话要用它）；选题雷达、复盘、人设、每日摘要要用你自己的钥匙（DeepSeek 最省事）。
+桌面助手可以直接接收任务。已安装的 Gemini 命令行工具沿用自己的配置，写稿、调研与配乐无需在后台重填密钥。使用内置聊天、雷达、复盘或每日摘要时，到「设置 → 更多设置 → 后台模型」配置主服务，其他服务按需添加。
 
 | 位置 | 作用 | 缺省 |
 |---|---|---|
@@ -222,7 +222,21 @@ autocrew host dsh
 
 默认观察30天，可传 `days`（1—366）、`platform`、`focus`。累计值与期间增量分开，缺失字段不补0，待复核数据不进入基线，只有正好第7天的日快照才计入D+7。更新后需在安全重启服务、宿主刷新MCP工具列表后使用。详见 [账号洞察设计与验收](docs/account-insights-design.md)。
 
-### 宿主写稿
+### 个人 IP 口播
+
+直接告诉已连接的 Codex 要做什么。已有稿件或工程就报标题或给原片，助手核对项目和进度。只需在「设置 → 发布安排」选择常用平台和账号时段。时间可以按次指定，设置时段不会自动投稿。
+
+```text
+立意和开头 → Gemini 初稿 → 本人定稿 → 转录、确定保留主旨
+                                       ├─ 立即选封面文字 → 本人选横竖图 ─┐
+                                       └─ 继续剪辑与混音 → 本人审片 ─────┴─ 登记 → 核账号空档 → 授权后定时
+```
+
+- 没有指定或保存默认助手时，优先用已连接的 Codex。Gemini 负责首稿和需要原创的配乐。证据复杂时可用 Deep Research，需要第二意见时再请 Claude。每次外部调用先核授权、预算并预检。
+- 从 [视频会话](skills/video-session/SKILL.md) 按阶段接着做。[写稿](skills/write-script/SKILL.md) 用 `autocrew_draft` 简版上下文和 `writing_brief`。简报只准备本地材料。沿用当前工程和已批准素材，按 [剪辑](skills/personal-ip-video-loop/SKILL.md) 在对话与工作台同步决定。按 [发布](skills/publish-content/SKILL.md) 逐平台核对审批、登记和回执。
+- 后台服务更新后刷新工具列表。兼容旧版服务时可以先用对话选字，工作台专用选字卡和排期表需要新版服务。
+
+### 其他平台写稿
 
 新稿从 `autocrew_workflow prepare` 开始，先复用或建立选题，保留完整 `requirements`。按返回动作领取 `autocrew_scout` 任务，由当前宿主完成取材、四个研究视角、综合和不同立意；产品保存阶段结果并核验抓取页中的逐字引文。用户看到材料、缺口和候选理由后选角，已有明确 `direction` 则直接沿用。
 
@@ -260,7 +274,7 @@ MCP 初始化自带流程说明，亦可读取 `autocrew://writing-guide` 或使
 #### 一键接入
 
 首次打开工作台的引导会列出这台电脑上找到的 Claude Code、Codex、WorkBuddy，选好后点「一键接上」；之后在
-「设置 → 接入更多 → 宿主」里每个宿主一行，可以接上、断开、看上次使用时间。命令行是同一套实现：
+「设置 → 管理连接」里每个桌面助手一行，可以接上、断开、看上次使用时间。命令行是同一套实现：
 
 ```bash
 npm start                      # 先起服务
@@ -279,12 +293,12 @@ autocrew disconnect claude
 | 宿主 | 一键接入实际做的事 |
 | --- | --- |
 | Claude Code | `claude mcp add --scope user autocrew -e AUTOCREW_HOST=claude-code -- <node> <仓库>/bin/autocrew.mjs mcp`。命令行和 **Claude 桌面版的 Code 页**都读这份用户级配置，新开一个会话就能用。PATH 上没有 `claude` 时用桌面版自带的那个；都找不到才直接改 `~/.claude.json`（先备份），此时要新开会话，Claude 开着时可能把改动盖掉 |
-| Codex | `codex mcp add autocrew --env AUTOCREW_HOST=codex -- <node> <仓库>/bin/autocrew.mjs mcp`，不再需要 export 环境变量。Codex 和 Claude Code 能力一样：写稿、审稿、剪辑、发布准备都能做；审片、认稿、选封面、「我发了」只有你在工作台点 |
+| Codex | `codex mcp add autocrew --env AUTOCREW_HOST=codex -- <node> <仓库>/bin/autocrew.mjs mcp`，不再需要 export 环境变量。Codex 和 Claude Code 能力一样：写稿、审稿、剪辑、发布准备都能做；你在对话或工作台选封面、审成片，定稿在工作台确认，发布另核授权 |
 | WorkBuddy | 把一条 `autocrew` 合并进 `~/.workbuddy/mcp.json`（别的条目原样保留，文件读不懂就不写）。重启 WorkBuddy 后生效。之后在稿件页或对话栏点「复制给 WorkBuddy」，把那句话粘进 WorkBuddy 就能接着处理这篇稿 |
 | dsh | 走进程内工具桥，见 `adapters/dsh/README.md`；`autocrew host dsh` 打印步骤 |
 
 断开 = 从宿主配置里删掉 `autocrew`（同样先备份）+ 撤销令牌。登记时带了 `AUTOCREW_HOST` 的转发器只认这个宿主的令牌，
-撤销后就连不上，不会回落到老的 `server-token`。服务端按令牌认出是哪个宿主，稿子上记的「谁写的」就来自它。
+撤销后就连不上，不会回落到老的 `server-token`。服务端按令牌认出是哪个宿主，记录实际提交者。由 Gemini 主笔的首稿另按提交者提供的实际模型名归属。
 
 Codex 提醒：`codex exec`（非交互）会自动取消 MCP 工具调用，除非加
 `--dangerously-bypass-approvals-and-sandbox`（openai/codex #24135、#16685）。日常用交互式会话。
