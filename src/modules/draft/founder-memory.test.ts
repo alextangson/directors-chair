@@ -212,7 +212,7 @@ describe("工作区隔离与 symlink 逃逸", () => {
     expect(await resolveMemoryRoot(def)).toMatchObject({ ok: false });
   });
 
-  it("B09-R2：硬链接别名（判断库→口吻语料 / 错题本）一律拒绝，绝不泄露不进稿原话", async () => {
+  it("B09-R2：硬链接别名（判断库→口吻语料 / 错题本 / 封面标题方法论）一律拒绝，绝不泄露不进稿原话", async () => {
     await writeMemory("判断库.md", JUDGMENTS);
     await fs.link(path.join(voiceDir(), "判断库.md"), path.join(voiceDir(), "口吻语料.md"));
     const m1 = await readFounderMemory(dir);
@@ -225,6 +225,13 @@ describe("工作区隔离与 symlink 逃逸", () => {
     const m2 = await readFounderMemory(dir);
     expect(m2.mistakes).toBeNull();
     expect(JSON.stringify(m2)).not.toContain("80 万");
+    expect(await resolveMemoryRoot(dir)).toMatchObject({ ok: false });
+
+    await fs.unlink(path.join(voiceDir(), "错题本.md"));
+    await fs.link(path.join(voiceDir(), "判断库.md"), path.join(voiceDir(), "封面与标题网感方法论.md"));
+    const m3 = await readFounderMemory(dir);
+    expect(m3.cover_title).toBeNull();
+    expect(JSON.stringify(m3)).not.toContain("80 万");
     expect(await resolveMemoryRoot(dir)).toMatchObject({ ok: false });
   });
 });
@@ -384,6 +391,29 @@ describe("B05 / B07 / B08 / B10 / 错题本回归", () => {
     await fs.symlink(outside, path.join(voiceDir(), "错题本.md"));
     const linked = await readFounderMemory(dir);
     expect(linked.mistakes).toBeNull();
+    expect(linked.warnings.some((w) => w.includes("符号链接"))).toBe(true);
+  });
+
+  it("可选 封面与标题网感方法论.md 存在即随 start 带回、缺失不报 warning、符号链接拒绝", async () => {
+    const empty = await readFounderMemory(dir);
+    expect(empty.cover_title).toBeNull();
+    expect(empty.warnings.some((w) => w.includes("封面与标题"))).toBe(false);
+
+    await writeMemory("封面与标题网感方法论.md", "# 封面与标题网感方法论\n- 禁用中性摘要句\n");
+    const loaded = await readFounderMemory(dir);
+    expect(loaded.cover_title).toContain("禁用中性摘要句");
+
+    await fs.rm(path.join(voiceDir(), "封面与标题网感方法论.md"));
+    await writeMemory("cover-title.md", "# Cover & Title\n- No rounded cartoon fonts\n");
+    const loadedEn = await readFounderMemory(dir);
+    expect(loadedEn.cover_title).toContain("No rounded cartoon fonts");
+
+    await fs.rm(path.join(voiceDir(), "cover-title.md"));
+    const outside = path.join(tmp, "outside-cover.md");
+    await fs.writeFile(outside, "泄露内容");
+    await fs.symlink(outside, path.join(voiceDir(), "封面与标题网感方法论.md"));
+    const linked = await readFounderMemory(dir);
+    expect(linked.cover_title).toBeNull();
     expect(linked.warnings.some((w) => w.includes("符号链接"))).toBe(true);
   });
 });

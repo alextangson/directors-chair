@@ -5,7 +5,8 @@
  * <libraryRoot>/我的说话 存在、realpath 不逃出库根、里面的文件也不逃出记忆根时，才绑库根这份；
  * 其余工作区 / 沙箱 / 测试一律用 <dataDir>/my-voice（同样拒 symlink 逃逸）。
  *
- * 四份纯 Markdown：判断库 / 口吻语料 / 品味与避坑 / 受众与获客（中英文件名都认）。
+ * 四份纯 Markdown：判断库 / 口吻语料 / 品味与避坑 / 受众与获客（中英文件名都认）；
+ * 另有两份可选：错题本（72 小时回流）、封面与标题网感方法论（封面字 / 标题出词的公式与硬检验），缺了不报 warning。
  * 判断库按严格枚举解析：未知 / 缺失 / 冲突的公开级别一律当 private；private 与已撤回的条目根本不出这个模块；
  * 「需确认」只给 {id, title, visibility, needs_confirmation}，不给原话；只有 active + public + firsthand 能当亲历（Codex #7 精确匹配）。
  * 读失败、缺文件、坏格式全部进 warnings，绝不静默当成空记忆。
@@ -58,6 +59,8 @@ export interface FounderMemory {
   audience: { text: string; from: "file" } | { from: "profile"; industry: string | null; audience_persona: string | null } | null;
   /** 可选：发布后 72 小时回流错题本（假阳性 / 假阴性）；文件不存在时为 null 且不报 warning */
   mistakes: string | null;
+  /** 可选：封面与标题网感方法论（封面大字 / 副标 / 标题候选怎么出词）；文件不存在时为 null 且不报 warning */
+  cover_title: string | null;
   never: string[];
   warnings: string[];
 }
@@ -104,12 +107,13 @@ async function checkedRoot(root: string, fence: string, source: MemoryRoot["sour
   if (!(await fs.stat(real)).isDirectory()) return { ok: false, error: `记忆目录 ${root} 不是文件夹` };
   const bad = await escapingEntry(real, real, new Map());
   if (bad) return { ok: false, error: `记忆目录里的 ${bad} 是符号链接、硬链接或指向了目录之外（安全隔离拒绝），拒绝读写` };
-  // 所有记忆文件（含可选错题本）之间不允许共享真实路径或底层 inode（防跨类型别名绕过隐私过滤）
+  // 所有记忆文件（含可选错题本与封面标题网感方法论）之间不允许共享真实路径或底层 inode（防跨类型别名绕过隐私过滤）
   const seenPath = new Map<string, string>();
   const seenIno = new Map<string, string>();
   const buckets: Array<[string, readonly string[]]> = [
     ...(Object.keys(MEMORY_FILES) as MemoryTarget[]).map((t) => [t, MEMORY_FILES[t]] as [string, readonly string[]]),
     ["mistakes", MISTAKES_FILES],
+    ["cover_title", COVER_TITLE_FILES],
   ];
   for (const [bucket, names] of buckets) {
     for (const name of names) {
@@ -295,10 +299,13 @@ const VOICE_MAX = 12_000;
 const AUDIENCE_MAX = 6_000;
 const MISTAKES_MAX = 6_000;
 const MISTAKES_FILES = ["错题本.md", "mistakes.md"] as const;
+const COVER_TITLE_MAX = 8_000;
+const COVER_TITLE_FILES = ["封面与标题网感方法论.md", "cover-title.md"] as const;
 
-async function readOptionalMistakes(root: string, warnings: string[]): Promise<string | null> {
+/** 可选记忆文件：存在即读（同样拒链接与逃逸），不存在 = null 且不报 warning */
+async function readOptional(root: string, names: readonly string[], max: number, warnings: string[]): Promise<string | null> {
   try {
-    for (const name of MISTAKES_FILES) {
+    for (const name of names) {
       const p = path.join(root, name);
       let lst: Awaited<ReturnType<typeof fs.lstat>>;
       try { lst = await fs.lstat(p); } catch (e) { if ((e as NodeJS.ErrnoException).code === "ENOENT") continue; throw e; }
@@ -307,11 +314,11 @@ async function readOptionalMistakes(root: string, warnings: string[]): Promise<s
       const real = await fs.realpath(p);
       if (!within(root, real)) { warnings.push(`${p} 指向了记忆目录之外，没读`); return null; }
       const raw = (await fs.readFile(real, "utf8")).trim();
-      return raw ? clip(raw, MISTAKES_MAX) : null;
+      return raw ? clip(raw, max) : null;
     }
     return null;
   } catch (e) {
-    warnings.push(`${MISTAKES_FILES[0]} 读不了：${errText(e)}`);
+    warnings.push(`${names[0]} 读不了：${errText(e)}`);
     return null;
   }
 }
@@ -342,18 +349,19 @@ async function profileFallback(warnings: string[], dataDir?: string): Promise<{ 
 
 const clip = (t: string, n: number) => (t.length > n ? `${t.slice(0, n)}\n…（超出 ${n} 字，后文省略）` : t);
 
-/** 读四份记忆（加可选错题本），按隐私规则过滤后交给写稿上下文 */
+/** 读四份记忆（加可选错题本与封面标题网感方法论），按隐私规则过滤后交给写稿上下文 */
 export async function readFounderMemory(dataDir?: string): Promise<FounderMemory> {
   const warnings: string[] = [];
   const empty = { name: null, exists: false };
-  const base: FounderMemory = { root: null, source: null, files: { judgment: empty, voice: empty, taste: empty, audience: empty }, judgments: [], voice: null, taste: [], audience: null, mistakes: null, never: [], warnings };
+  const base: FounderMemory = { root: null, source: null, files: { judgment: empty, voice: empty, taste: empty, audience: empty }, judgments: [], voice: null, taste: [], audience: null, mistakes: null, cover_title: null, never: [], warnings };
   const profileWarnings: string[] = [];
   const fallback = await profileFallback(profileWarnings, dataDir);
   const r = await resolveMemoryRoot(dataDir);
   if (!r.ok) { warnings.push(r.error, ...profileWarnings); return { ...base, ...fallback }; }
-  const [[j, v, t, a], mistakes] = await Promise.all([
+  const [[j, v, t, a], mistakes, cover_title] = await Promise.all([
     Promise.all((["judgment", "voice", "taste", "audience"] as const).map((x) => readTarget(r.root, x, warnings))),
-    readOptionalMistakes(r.root, warnings),
+    readOptional(r.root, MISTAKES_FILES, MISTAKES_MAX, warnings),
+    readOptional(r.root, COVER_TITLE_FILES, COVER_TITLE_MAX, warnings),
   ]);
   const taste = t.text ? parseTaste(t.text) : [];
   if (taste.length > MAX_TASTE_ITEMS) warnings.push(`品味与避坑有 ${taste.length} 条，超过上限 ${MAX_TASTE_ITEMS}：只给前 ${MAX_TASTE_ITEMS} 条，请创始人合并`);
@@ -366,7 +374,7 @@ export async function readFounderMemory(dataDir?: string): Promise<FounderMemory
   return {
     root: r.root, source: r.source,
     files: { judgment: { name: j.name, exists: Boolean(j.name) }, voice: { name: v.name, exists: Boolean(v.name) }, taste: { name: t.name, exists: Boolean(t.name) }, audience: { name: a.name, exists: Boolean(a.name) } },
-    judgments: judgmentViews(judgments), voice: v.text ? clip(v.text, VOICE_MAX) : null, taste: taste.slice(0, MAX_TASTE_ITEMS), audience, mistakes, never, warnings,
+    judgments: judgmentViews(judgments), voice: v.text ? clip(v.text, VOICE_MAX) : null, taste: taste.slice(0, MAX_TASTE_ITEMS), audience, mistakes, cover_title, never, warnings,
   };
 }
 

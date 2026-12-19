@@ -102,8 +102,28 @@ describe("designCoverPlan", () => {
     expect(captured[0].systemPrompt).toContain("陈词滥调");
     expect(captured[0].systemPrompt).toContain("不能交 cinematic/minimalist/bold-impact");
     expect(captured[0].systemPrompt).toContain("submit_cover_design");
+    expect(captured[0].systemPrompt).toContain("中性摘要句");
+    expect(captured[0].systemPrompt).toContain("一级大字 + 二级副标");
+    expect(captured[0].systemPrompt).toContain("5 组 B2B 爆款公式");
+    expect(captured[0].systemPrompt).toContain("5 项硬检验");
+    expect(captured[0].systemPrompt).toContain("禁用圆润卡通字体");
     expect(captured[0].userMessage).toContain("AI 写码的账怎么算");
     expect(captured[0].userMessage).toContain("形象照");
+  });
+
+  it("存在活资产 封面与标题网感方法论.md 时自动注入设计师上下文", async () => {
+    await fs.mkdir(path.join(dir, "my-voice"), { recursive: true });
+    await fs.writeFile(
+      path.join(dir, "my-voice", "封面与标题网感方法论.md"),
+      "# 封面与标题网感方法论\n- 一级大字 5–9 字 + 二级副标\n- 禁用圆润卡通字体\n",
+      "utf-8",
+    );
+    const captured: CapturedOpts[] = [];
+    await designCoverPlan({ title: "t", body: "b", hasReferencePhotos: false }, dir, {
+      runLoopImpl: mockLoop("submit_cover_design", [goodDesign("A"), goodDesign("B"), goodDesign("C")], [], captured),
+    });
+    expect(captured[0].userMessage).toContain("封面与标题网感方法论");
+    expect(captured[0].userMessage).toContain("禁用圆润卡通字体");
   });
 
   it("横屏 16:9(V5.6.1):系统提示切横版方向词与横屏构图,用户消息带比例", async () => {

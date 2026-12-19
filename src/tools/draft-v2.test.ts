@@ -316,4 +316,23 @@ describe("活认领与聊天批准", () => {
     });
     expect(String(failedRead.next_action?.note)).toContain("独立对抗自检");
   });
+
+  it("autocrew_draft start 自动带回可选活资产 封面与标题网感方法论.md，缺失时不报 warning", async () => {
+    env = await makeEnv();
+    const first = await run("start", { inspiration: "封面网感自动带入测试" });
+    expect(first.ok).toBe(true);
+    expect(first.memory.cover_title).toBeNull();
+    expect((first.memory.warnings as string[]).some((w) => w.includes("封面与标题"))).toBe(false);
+
+    await fs.mkdir(path.join(env.dir, "my-voice"), { recursive: true });
+    await fs.writeFile(
+      path.join(env.dir, "my-voice", "封面与标题网感方法论.md"),
+      "# 封面与标题网感方法论\n- 禁用中性摘要句\n- 强制一级大字 + 二级副标\n",
+      "utf-8",
+    );
+    const second = await run("start", { content_id: first.content_id });
+    expect(second.ok).toBe(true);
+    expect(second.memory.cover_title).toContain("禁用中性摘要句");
+    expect(second.memory.cover_title).toContain("一级大字 + 二级副标");
+  });
 });

@@ -81,6 +81,8 @@ describe("buildCoverPrompts", () => {
     for (const p of prompts) {
       expect(p.imagePrompt).toContain("No watermarks");
       expect(p.imagePrompt).toContain("Avoid glowing keyboards");
+      expect(p.imagePrompt).toContain("Heiti");
+      expect(p.imagePrompt).toContain("strictly NO rounded or cartoon fonts");
     }
   });
 

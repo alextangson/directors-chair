@@ -11,6 +11,7 @@ import { loadEngineConfig } from "../../engine/config.js";
 import { runLoop } from "../../engine/loop.js";
 import type { LoopTool } from "../../engine/loop.js";
 import { loadProfile, personaSummary } from "../profile/creator-profile.js";
+import { readFounderMemory } from "../draft/founder-memory.js";
 import { ORIENTATION_TEXT } from "../../adapters/image/relay-cover.js";
 import { coverStylePrompt, type CoverStyleProfile } from "./style-profile.js";
 
@@ -63,9 +64,10 @@ function hardRules(aspect: PrimaryAspect): string {
   return (
     "硬性规则(每个方案的 imagePrompt 都必须包含,一条不许漏):\n" +
     `- 开头写明 "${ORIENTATION_TEXT[aspect]}"\n` +
-    '- 画面必须包含中文大字标题:把 titleText 原文写进 prompt,如 the Chinese text "XX" as a prominent visual element\n' +
-    "- 标题是第一视觉层级:占画面约 1/4-1/3 的面积、与其所在背景形成极高对比。读者刷公众号列表时封面只有拇指大——" +
+    '- 画面必须采用「一级大字 + 二级副标」两层信息结构:把 titleText 原文作为一级大字(5–9 字,一眼抓停,放最狠的痛点/成本锚点/反差/数字或大厂冲突)写进 prompt,并配一行交代「为什么/谁漏掉了什么」的二级副标小字与一级大字形成因果或反转闭环(用户明确指定只要单层大字时以用户原文为准)\n' +
+    "- 标题是第一视觉层级:占画面约 1/4-1/3 的面积、与其所在背景形成极高对比。读者刷信息流时封面只有拇指大——" +
     "先过「三秒缩略图测试」(缩到 200px 宽仍能一眼读出标题和主体)再谈艺术;刻进木头、印在角落这类融入式处理默认不及格\n" +
+    "- 字体与受众红线(中高端 20–200 人企业老板 / CTO 定位):imagePrompt 必须明确要求硬核黑体、棱角分明的简洁无衬线字体(bold, sharp-edged modern Chinese Heiti / sans-serif typography, e.g. Source Han Sans / Alibaba PuHuiTi feel),明确禁用圆润卡通字体(strictly NO rounded or cartoon fonts,防止流量拉偏到学生群体)\n" +
     "- 单一焦点:一个主视觉物件 + 最多 3 个支撑元素。铺满式陈列在小图上=什么都看不见;要敢留白\n" +
     "- 画面里出现的数字/金额/专名必须与正文逐字一致,写 imagePrompt 时把数字原样照抄并复查一遍——封面数字写错=事故\n" +
     "- 禁止水印/logo/URL;不得照搬真实品牌 UI;不得出现与主题无关的装饰性英文"
@@ -245,7 +247,11 @@ function buildSystemPrompt(aspect: PrimaryAspect): string {
     "具体艺术指导 style + 创意点子 creativeConcept + 媒介 visualMedium + 色彩材质 palette + " +
     "版式说明 layoutHint + 设计理由 designReason(1-2 句中文,说清为什么这个点子只属于这篇内容)。\n\n" +
     hardRules(aspect) +
-    "\n\n创作方法:\n" +
+    "\n\n封面文案与网感方法论(B2B 老板 / CTO 适配版):\n" +
+    "- 点对点喊话,彻底禁掉「中性摘要句」(如「一家公司,竟有三套流程」「企业 Agent 落地的五个阶段」):出词前先过三问——谁在看(20–200 人企业老板或 CTO)? TA 刚花过什么冤枉钱或卡在什么痛点? TA 点进来想拿走什么?\n" +
+    "- A/B/C 三案的一级大字与副标必须分别来自以下 5 组 B2B 爆款公式中的 3 种不同公式(严禁同质化):1) 成本痛点法(具体花销/沉没成本 + 扎心现实); 2) 惊奇反转型(常规预期 + 反常识结果); 3) 大厂权威/内行秘密法(大厂真金白银动作 + 底层原因); 4) 对比选择法(选项 A vs 选项 B + 核心差距); 5) 精准人群/数字承诺法(具体岗位/规模 + 可执行动作/清单)。保持冷静克制实战感,严禁堆砌廉价感叹号和低质情绪 emoji。\n" +
+    "- 出词前逐案自检 5 项硬检验(任一不过直接重写):针对性、痛点/情绪触发、价值感、好奇心、可信度。\n\n" +
+    "创作方法:\n" +
     "1. 先从正文提炼:一个具体证据/物件、一个核心矛盾、一个反常识判断、一个受众会代入的瞬间。\n" +
     "2. 再从以下创意引擎里按内容选择三个,不要固定映射给 A/B/C:纪实瞬间、证物/档案、荒诞静物、视觉隐喻、纸张拼贴、实体字装置、数据物理化、微缩场景、文化符号改造、人物环境肖像。\n" +
     "3. 三张必须在主视觉、媒介、构图、明暗、标题修辞上真正分叉;至少一张无屏幕/无设备;至少两张亮调高对比(信息流里暗沉低对比=隐身),暗调最多一张且标题必须极亮。\n" +
@@ -269,12 +275,25 @@ async function audienceLine(dataDir?: string): Promise<string> {
   }
 }
 
+async function coverTitleLine(dataDir?: string): Promise<string> {
+  try {
+    const mem = await readFounderMemory(dataDir);
+    return mem.cover_title ? `创始人活资产《封面与标题网感方法论》(必须遵守):\n${mem.cover_title}\n` : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function designCoverPlan(
   input: CoverPlanInput,
   dataDir?: string,
   deps?: { runLoopImpl?: typeof runLoop },
 ): Promise<{ designs: CoverDesign[]; tokensUsed: number }> {
-  const [config, audience] = await Promise.all([loadEngineConfig(dataDir), audienceLine(dataDir)]);
+  const [config, audience, coverTitle] = await Promise.all([
+    loadEngineConfig(dataDir),
+    audienceLine(dataDir),
+    coverTitleLine(dataDir),
+  ]);
   const captured = { designs: new Map<string, CoverDesign>() };
   const loopFn = deps?.runLoopImpl ?? runLoop;
   const aspect = input.targetAspect ?? "3:4";
@@ -290,6 +309,7 @@ export async function designCoverPlan(
       (input.customTitle ? `用户指定封面大字:${input.customTitle}(必须使用)\n` : "") +
       (input.hasReferencePhotos ? "已提供创作者形象照(人物方案使用参考人物)\n" : "无形象照\n") +
       coverStylePrompt(input.styleProfile) +
+      coverTitle +
       audience +
       "请先在心里完成内容洞察,再给出 3 个互不相似、无法替换到别篇文章上的封面设计方案。",
     tools: [buildPlanTool(captured)],
@@ -361,7 +381,7 @@ export async function reviseCoverDesign(
   dataDir?: string,
   deps?: { runLoopImpl?: typeof runLoop },
 ): Promise<CoverDesign> {
-  const config = await loadEngineConfig(dataDir);
+  const [config, coverTitle] = await Promise.all([loadEngineConfig(dataDir), coverTitleLine(dataDir)]);
   const captured = { design: null as CoverDesign | null };
   const loopFn = deps?.runLoopImpl ?? runLoop;
 
@@ -382,6 +402,7 @@ export async function reviseCoverDesign(
       `- imagePrompt:${input.previous.imagePrompt}\n` +
       (input.hasReferencePhotos ? "已提供创作者形象照\n" : "无形象照\n") +
       coverStylePrompt(input.styleProfile) +
+      coverTitle +
       `\n用户反馈(必须照办):${input.feedback}\n`,
     tools: [buildRevisionTool(captured, input.previous.label)],
     maxTurns: 5,

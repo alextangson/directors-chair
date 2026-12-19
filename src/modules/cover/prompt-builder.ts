@@ -188,8 +188,8 @@ function buildImagePrompt(input: PromptBuilderInput, titleText: string, archetyp
     `Palette and material: ${archetype.palette}.`,
     `Composition: ${archetype.layout}.`,
     ...(input.styleProfile ? [coverStylePrompt(input.styleProfile).trim()] : []),
-    `The image MUST include the exact Chinese text "${titleText}"; ${archetype.titleTreatment}.`,
-    "Chinese characters must be sharp, correctly spelled, readable at thumbnail size and naturally integrated into the scene.",
+    `The image MUST include the exact Chinese text "${titleText}" as the primary headline with clear visual hierarchy; ${archetype.titleTreatment}.`,
+    "Use bold, sharp-edged modern Chinese Heiti / sans-serif typography (strictly NO rounded or cartoon fonts); Chinese characters must be sharp, correctly spelled, readable at thumbnail size and naturally integrated into the scene.",
     ...(input.hasReferencePhotos
       ? [
           "If a person is included, feature the person from the reference photo and maintain their likeness; otherwise prefer story-specific objects.",

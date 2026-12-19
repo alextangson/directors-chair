@@ -6,7 +6,7 @@
 
 ## 先读主 Skill
 
-读取 `skills/cover-generator/SKILL.md` 与它的 `references/identity-lock.md`，再按实际宿主读取 `imagegen` Skill。身份素材、本期创意、标题、图层、同母本延展与验收以主 Skill 为准，不在此维护第二套相冲突的流程。
+读取 `skills/cover-generator/SKILL.md` 与它的 `references/identity-lock.md`、`references/composition.md`，再按实际宿主读取 `imagegen` Skill。身份素材、本期创意、封面选字（两层信息结构/公式/硬检验）、字体红线（硬核黑体、禁用圆润卡通字体）、图层、同母本延展与验收以主 Skill 为准，不在此维护第二套相冲突的流程。
 
 ## Codex 默认路线
 
