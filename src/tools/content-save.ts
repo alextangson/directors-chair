@@ -64,9 +64,8 @@ export const contentSaveSchema = Type.Object({
       "'adoption' record adoption verdict (采纳率北极星读数)——仅工作台可用，宿主调用会被服务端拒绝（采纳不能由模型代填）, " +
       "'record' 报制作事实（原片 aroll / 成片 cut / 字幕 srt / 封面 cover / ChatCut 工程 chatcut_project）：只报盘上有什么，不带任何批准；认稿、成片通过、选封面只能创始人点; " +
       "'check_slivers' 导出前自查抽帧缝（两段 B-roll / 动效之间露出 <1 秒的真人），只读、不写任何记录，可带 chatcut_project_id / timeline_id; " +
-      "'check_av_eval' 导出前 / mark_ready 前运行 B-roll 与视听 7 道 Code Eval 硬门禁（可选 with_judge=true 加跑 4 道单点二元 Judge），结果绑定当前 cut_sha 落盘供 mark_ready 校验; " +
-      "'record_polish_lesson' 每精修完一条视频沉淀踩坑与已验证修法到 evals/polish-lessons.jsonl，反哺导演椅 Eval 与剪辑 Skill; " +
-      "'mark_ready' 成片可以审了（配乐、混音、B-roll 均通过 check_av_eval 全部 Hard Blocker 后才可标）; 'ask' 剪辑途中请示创始人（进「等你拍板」，并马上在聊天里把问题和附件给他看）; 'answer_ask' 记创始人在聊天里的回答（founder_quote 逐字，任何请示都收）; 'withdraw_ask' 撤回请示; " + WECHAT_ARTICLE_ACTION_DOC + "; " + EN_EDITION_ACTION_DOC + ".",
+      "'check_av_eval' 跑 B-roll/视听 Eval 硬门禁; 'record_polish_lesson' 沉淀精修经验; " +
+      "'mark_ready' 成片可以审了（配乐、混音及 check_av_eval 都通过后标）; 'ask' 剪辑途中请示创始人（进「等你拍板」，并马上在聊天里把问题和附件给他看）; 'answer_ask' 记创始人在聊天里的回答（founder_quote 逐字，任何请示都收）; 'withdraw_ask' 撤回请示; " + WECHAT_ARTICLE_ACTION_DOC + "; " + EN_EDITION_ACTION_DOC + ".",
   }),
   id: Type.Optional(Type.String({ description: "Content id (for get/update/transition/siblings/allowed_transitions)" })),
   content_id: Type.Optional(Type.String({ description: "Alias of `id` — other AutoCrew tools call it content_id" })),
@@ -130,16 +129,7 @@ export const contentSaveSchema = Type.Object({
   uses_aroll: Type.Optional(Type.Array(Type.String(), { description: "record kind=chatcut_project：工程里用到的原片 fact_id." })),
   chatcut_project_id: Type.Optional(Type.String({ description: "record kind=chatcut_project / check_slivers：ChatCut 工程 id." })),
   timeline_id: Type.Optional(Type.String({ description: "record kind=chatcut_project / check_slivers：时间线 id（可选）." })),
-  structure: Type.Optional(Type.String({ description: "check_av_eval：口播结构类型（auto | checklist | narrative）." })),
-  with_judge: Type.Optional(Type.Boolean({ description: "check_av_eval：是否加跑 JE-01..JE-04 单点二元多模态/文本 Judge." })),
-  judge_model: Type.Optional(Type.String({ description: "check_av_eval：锁定日期快照的 Judge 模型名（可选）." })),
-  cut_sha: Type.Optional(Type.String({ description: "check_av_eval：显式指定成片 sha256（可选，默认本轮最新成片）." })),
-  pits_hit: Type.Optional(Type.Unknown({ description: "record_polish_lesson：本片精修踩过的坑列表（string[] 或 JSON 字符串）." })),
-  fixes_verified: Type.Optional(Type.Unknown({ description: "record_polish_lesson：本片验证有效的修法列表（string[] 或 JSON 字符串）." })),
-  proposed_eval_updates: Type.Optional(Type.Unknown({ description: "record_polish_lesson：建议新增或收紧的 Eval 题列表." })),
-  proposed_skill_updates: Type.Optional(Type.Unknown({ description: "record_polish_lesson：建议回写剪辑 Skill 的更新点列表." })),
-  golden_samples_added: Type.Optional(Type.Unknown({ description: "record_polish_lesson：建议入库 Golden 集的正反镜头 [{shot, label:'Pass'|'Fail', note?}]." })),
-  versions: Type.Optional(Type.Unknown({ description: "record_polish_lesson：本片迭代过的版本号列表（如 ['v001','v002']）." })),
+  av_eval: Type.Optional(Type.Unknown({ description: "check_av_eval / record_polish_lesson 参数对象." })),
   note: Type.Optional(Type.String({ description: "record：一句备注（可选）." })),
   review: Type.Optional(Type.Boolean({ description: "record kind=cut：这版可以审了." })),
   captions_off: Type.Optional(Type.Boolean({ description: "record kind=clean_master：声明字幕轨已关、画面无烧录字幕." })),

@@ -14,10 +14,25 @@ const NEXT_PASS = "B-roll 与视听 Eval 全部 Hard Blocker 通过：可以导�
 const NEXT_FAIL = "存在 Hard Blocker 未通过：请按每项 offending 列表与 fix_hint 逐项修复后重跑 check_av_eval，全部通过后再 mark_ready。";
 const NEXT_UNCHECKED = "视听 Eval 未跑成：按 reason 补齐分轨/coverage.json 或依赖后重跑 check_av_eval；实在无法检查时如实向创始人申请 waive_av_eval。";
 
+function unwrapAvEvalParams(params: R): R {
+  const raw = params.av_eval;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return { ...params, ...(raw as R) };
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw.trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { ...params, ...(parsed as R) };
+    } catch {
+      // ignore malformed wrapper
+    }
+  }
+  return params;
+}
+
 export async function checkAvEval(
-  params: R,
+  rawParams: R,
   deps?: { runner?: AvEvalScriptRunner },
 ): Promise<R> {
+  const params = unwrapAvEvalParams(rawParams);
   const id = str(params.content_id) || str(params.id);
   if (!id) return { ok: false, code: "bad_param", error: "check_av_eval 要带 content_id" };
   const dataDir = getDataDir(params._dataDir as string | undefined);

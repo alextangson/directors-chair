@@ -202,8 +202,23 @@ function normalizeGoldenSamples(v: unknown): Array<{ shot: string; label: "Pass"
   return out;
 }
 
+function unwrapAvEvalParams(params: Record<string, unknown>): Record<string, unknown> {
+  const raw = params.av_eval;
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) return { ...params, ...(raw as Record<string, unknown>) };
+  if (typeof raw === "string" && raw.trim().startsWith("{")) {
+    try {
+      const parsed = JSON.parse(raw.trim());
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return { ...params, ...(parsed as Record<string, unknown>) };
+    } catch {
+      // ignore malformed wrapper
+    }
+  }
+  return params;
+}
+
 /** `autocrew_content action=record_polish_lesson`：每精修完一条视频主动沉淀踩坑与有效技法 */
-export async function recordPolishLesson(params: Record<string, unknown>): Promise<Record<string, unknown>> {
+export async function recordPolishLesson(rawParams: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const params = unwrapAvEvalParams(rawParams);
   const id = typeof params.content_id === "string" && params.content_id.trim()
     ? params.content_id.trim()
     : typeof params.id === "string" && params.id.trim()
