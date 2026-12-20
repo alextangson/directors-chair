@@ -85,3 +85,26 @@ Workflow tests use synthetic receipts and perform no browser or NAS deletion. Th
 
 - Timeline slivers=0, source and editor preview correct, but exported overlay disappears for 1–2 frames: classify as export-path mismatch, inspect actual consecutive output frames, and do not approve based on geometry or decoding alone.
 - A-B-A flash and a two-frame leak directly before a legitimate cut: source comparison must flag both. Intentional scene cuts and holds must not be automatically removed. Use temporal_source_check.py with synthetic and real export fixtures.
+
+## B-roll & Audiovisual Binary Eval Gate (11 Pass/Fail Criteria, 2026-12-20)
+
+All criteria are strictly **binary Pass/Fail** (never 1–5 Likert scales), implemented in `scripts/av_eval_gate.py` and enforced by `autocrew_content action=check_av_eval` before `mark_ready`. Positive benchmarks: **12/20《企业AI落地，千万别直连ERP》** (`content-1797576895785-ap1ic5`) & **12/22《人人都在用AI，公司为什么没变快？》** (`content-1796660202171-1d4er3`); negative regressions: 12/24–12/30 v001 cuts.
+
+### 7 Deterministic Code Evals (Hard Blockers)
+- **CE-01 Real Motion vs Static PPT**: 4fps pixel `avg_MAD >= 3.5`, `avg_active_px >= 6.0%`, `avg_static_ratio <= 0.35`, single-clip continuous hold `<= 3.0s` (at most 1 clip in `3.0–5.0s`, 0 clips `> 5.0s`). Fails 12/28 (`MAD 1.55`, 59.9% static, 7.75s hold) and 12/30 v1 (`MAD 1.33`, 60.5% static, 7.0s hold).
+- **CE-02 Real Music Source (No Python Sine-Wave BGM)**: at least 1 real generated/licensed music file under `05-audio/` (or `04-edit/score/`), zero `np.sin`/`math.sin` Python-synthesized BGM scripts (`score.py`/`compose.py`) replacing real music. Fails all 4 12/24–12/30 cuts.
+- **CE-03 Music Presence & V-M Loudness Ratio**: `voice_minus_music_lu ∈ [10.5, 14.0] LU` (target 12 LU), music integrated `>= -35.0 LUFS`, final true peak `<= -1.5 dBTP`. Fails 12/28 (`21.5 LU`, `-40.6 LUFS`) and 12/30 v1 (`21.4 LU`, `-40.6 LUFS`).
+- **CE-04 Clean Voice (Low-Level AI Isolation + HF Floor + Zero Tonal Spikes)**: when raw A-roll 30s RMS `< -45 dBFS`, must run ChatCut native `isolate_voice` (recorded in `voice.json`); pause 2–10kHz floor `<= -28.0 dB`; SNR `p90 - p05 >= 30 dB`; 0 narrowband FFT spikes `> 8.0 dB` prominence (blocks ad-hoc spectral-subtraction 8.8kHz metallic ringing seen in 12/30 v2).
+- **CE-05 Restrained SFX Density & Margin**: `sfx_per_min >= 15.0` and Foley `12–25 LU` under voice. Fails 12/28 (`8.5/min`) and 12/30 v1 (`8.0/min`).
+- **CE-06 Independent Bespoke Art Assets**: `>= 8` unique bespoke art assets per project (excluding recycled `walk0..5.png`/`02-carry.png` and cross-project SHA duplicates in `sha-index.json`). Fails 12/28 & 12/30 v1 (0 new art).
+- **CE-07 Coverage, Bare A-roll Gaps & Checklist Side Cards**: checklist/multi-point scripts require `union_pct >= 55%` AND A-roll side floating point cards (`mixed_frames > 0`); narrative scripts require `union_pct >= 48%` (target `>= 55%`); max single bare gap `<= 30s`, `<= 2` gaps `>= 20s`. Fails 12/24 SOP (45.8%), 12/28 (3 gaps `>= 20s`), and 12/30 v1 (43.3%, 30.6s gap, checklist `mixed=0`).
+
+### 4 Single-Criterion Binary Judges (`--with-judge`, critique-first JSON `{"critique", "result"}`)
+- **JE-01 Visual Craft, Stickers & Multi-Layer Motion *(Hard Blocker)***: rich editorial texture / 3D Xiaolu + stickers/highlights/multi-layer depth vs flat dark-blue Canvas PPT or white OA forms.
+- **JE-02 Safe-Zone Layout & Zero Text Overlap/Crop *(Review Flag)***: `>= 40px` top margin, zero clipped headlines (12/30 v2 `00:58`/`01:37`), zero overlapping stamps/cards (12/26 `01:04`/`02:22`, 12/28 `03:45`), clear A-roll side-card contrast (12/30 v2 `04:12`).
+- **JE-03 Causal Visual Acting *(Review Flag)***: mute frames show actor -> friction -> state change -> consequence, not static keyword repetition.
+- **JE-04 Vivid Metaphor & Concrete-Scene B-roll Hit *(Hard Blocker)***: zero `>= 4s` vivid metaphors or concrete business scenes left as bare A-roll (explicit regression: 12/28 `S07 00:58.7–01:12.1`「把公司上 AI 想成买新车」13.4s bare A-roll).
+
+### Polish-to-Eval Feedback Loop Regression
+- Every founder `reject_cut` appends an immutable trace to `<workspace>/evals/cut-rejections.jsonl` (including `founder_words`, `note`, and `av_eval_snapshot`).
+- Every polished cut approval (`approve_cut` after rejections/multi-cut/evals) or explicit `autocrew_content action=record_polish_lesson` appends to `<workspace>/evals/polish-lessons.jsonl` (`pits_hit`, `fixes_verified`, `proposed_eval_updates`, `proposed_skill_updates`, `golden_samples_added`), closing the loop back into `av_eval_gate.py` and this skill.

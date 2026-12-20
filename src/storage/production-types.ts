@@ -132,6 +132,7 @@ export type DecisionType =
   | "publish_link" // 发布台「补作品链接」：只给本轮某平台槽补链接，不改状态 / 时间 / 把关
   | "sliver_waive" // 抽帧缝「这处是故意的」：绑 round + 成片 sha + 结果指纹 + 缝身份
   | "sliver_waive_all" // 抽帧检查没跑成「这条不查了，放行」：绑 round + 成片 sha
+  | "av_eval_waive" // B-roll 与视听 Eval 门禁放行：绑 round + 成片 sha（可选带 note）
   | "auto_attach_undo" // 1b §4.1：撤销系统自动挂上的原片（挪回原处、解冻、回待录制）
   | "attach_check_keep" // 1b §7：卡片挂载核对说「更像别条」，创始人点「就是这条」（记住）
   | "aroll_reassign" // 1b §7：当前轮原片改挂到别条（双内容事务的释放一方）
@@ -302,6 +303,40 @@ export interface SliverCheck {
   checked_at: string;
 }
 
+/** 单道 B-roll / 视听二元是非题检查项（严禁 1-5 分制） */
+export interface AvEvalItem {
+  id: string;
+  name: string;
+  failure_mode: string;
+  severity: "hard_blocker" | "review_flag";
+  verdict: "Pass" | "Fail" | "Unchecked";
+  measured?: Record<string, unknown>;
+  threshold?: Record<string, unknown>;
+  offending?: unknown[];
+  critique?: string;
+  reason?: string;
+  fix_hint?: string;
+}
+
+/** 一次 B-roll 与视听 Eval 门禁检查结果（绑定本轮与成片 sha） */
+export interface AvEvalCheck {
+  id: string;
+  round: number;
+  cut_sha: string;
+  fingerprint: string;
+  version: string;
+  gate_version: string;
+  with_judge: boolean;
+  status: "pass" | "fail" | "unchecked";
+  hard_blockers_failed: string[];
+  hard_blockers_unchecked: string[];
+  review_flags: string[];
+  items: AvEvalItem[];
+  report_path?: string;
+  reason?: string;
+  checked_at: string;
+}
+
 /** 登记记录：某一组决定提交成功的不可变凭据（§5）。D2 只认与当前有效批准完全一致的那条 */
 export interface Registration {
   id: string;
@@ -347,6 +382,8 @@ export interface ProductionDoc {
   txns?: string[];
   /** 抽帧检查结果（最近 30 条） */
   sliver_checks?: SliverCheck[];
+  /** B-roll 与视听 Eval 门禁检查结果（最近 30 条） */
+  av_eval_checks?: AvEvalCheck[];
   /** 登记提交最近一次失败的原因（D3 的 missing） */
   commit_failure?: { round: number; reason: string; at: string } | null;
   /** 剪辑途中的请示（§5） */

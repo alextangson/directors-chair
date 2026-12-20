@@ -10,9 +10,12 @@ Report union duration separately for full-frame B-roll, explanation-dominant mix
 
 Every Gate 2 review page must display these durations **and percentages of the current cut's total duration** in its top summary, together with the remaining A-roll/keyword-only duration and percentage. State the denominator, timeline revision and whether the numbers are planned or verified from the actual placed timeline. Split mixed shots into their actual full-frame, dominant-composite and creator-led spans; do not classify a whole shot by its title. Save the frame-interval input and coverage audit output with the versioned review. Keyword-only layers, subtitles and tiny PiP contribute zero effective coverage. For a non-overlapping breakdown, assign simultaneous full-frame and mixed time to the visible full-frame layer; use the union for the combined total.
 
-There is no coverage target: the user decided on 2026-09-29 that how much B-roll a video gets follows its content, not a fixed band. Decide beat by beat — B-roll where the viewer needs a picture to follow (an unfamiliar concept for a non-technical audience, a mechanism, numbers, a contrast, a structure they should remember); A-roll where the creator's experience, judgment or address to the viewer carries the beat. The coverage number is a descriptive fact for the review, never the reason to add or drop a shot.
+There is no arbitrary fixed B-roll quota, **but effective coverage and metaphor completeness are enforced by `CE-07` and `JE-04`** (founder, 2026-12-20, after 12/24–12/30 cuts left long bare A-roll stretches and missed vivid metaphors like "把公司上 AI 想成买新车" in 12/28 `S07 00:58.7–01:12.1`):
+- Decide beat by beat, with **hard floors**: full + explanation-dominant mixed union coverage `>= 55%` on checklist/multi-point videos (`>= 48%` on narrative videos, target `>= 55%`), no single bare A-roll stretch `> 30s`, and at most 2 stretches `>= 20s`.
+- **Vivid metaphors & concrete business scenes (`JE-04`)**: any spoken beat lasting `>= 4s` that uses a concrete metaphor or real business conflict MUST have B-roll or sticker/scene illustration — never leave it as bare A-roll.
+- **Checklist / multi-point A-roll side cards (`CE-07`)**: when enumerating points/questions on camera, use the left/right empty space of the A-roll frame to dock high-contrast floating point cards (`mixed_frames > 0`) as each point lands.
 
-Use `scripts/audit_workflow.py coverage coverage.json`. Input uses half-open frame intervals `[start,end)`, `duration_frames`, `fps`, `timeline_id`, `timeline_revision` and `segments`. Each segment has `mode`, `start`, `end`; mixed requires `explanation_dominant: true` to count. That field is a director's evidence-backed judgment, not pixel-area inference by the script.
+Use `scripts/audit_workflow.py coverage coverage.json` and `scripts/av_eval_gate.py --project <dir>` (or `autocrew_content action=check_av_eval`) to verify placed coverage and bare-gap bounds before `mark_ready`.
 
 ## Keep the creator present
 
@@ -26,7 +29,7 @@ Choose the simplest medium that communicates:
 
 Half visual coverage need not mean half the runtime is paid generated footage. Estimate usable seconds after trimming; budget handles and rejected takes explicitly.
 
-For this user's demonstration/presentation layer, follow [explainer-packaging.md](explainer-packaging.md) and inspect its Chatterfly reference before designing. Unify blue-grid paper-card art direction while varying the actual script-specific process, objects and layout. A beige mock form recolored blue is not a faithful adaptation; do not restyle authentic product UI into fabricated evidence.
+For this user's demonstration/presentation layer, anchor craft to the **2026-12-20《企业AI落地，千万别直连ERP》** (`content-1797576895785-ap1ic5`) and **2026-12-22《人人都在用AI，公司为什么没变快？》** (`content-1796660202171-1d4er3`) positive benchmarks (editorial magazine collage, tactile paper/desk-mat textures, bespoke 3D Xiaolu acting, multi-layer stickers & highlight annotations) plus **12/24《权限》v002** continuous causal acting — see [explainer-packaging.md](explainer-packaging.md). **Do NOT degenerate into flat dark-blue code-grid Canvas rounded rectangles, bare OA white form mockups, or cross-project copied 7-sticker packs** (`CE-06`, `JE-01`). Do not restyle authentic product UI into fabricated evidence.
 
 ## Cards must be editable scenes
 
