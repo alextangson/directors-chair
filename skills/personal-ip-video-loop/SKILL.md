@@ -9,7 +9,7 @@ description: 导演椅个人 IP 口播剪辑、续剪和审片。转录后尽早
 
 ```text
 转录 + 预计保留的主旨 ─┬─ 请本人定封面字 → 出横竖图 → 本人选定 ─┐
-                       └─ 精剪 → 动效、字幕、混音 → 本人审片 ───┴─ 核字幕和登记 → 账号排期 → 授权后定时
+                       └─ 精剪 → 动效、字幕、混音 → AV Eval 硬门禁 → 本人审片 ─┴─ 核字幕和登记 → 账号排期 → 授权后定时
 ```
 
 ## 接手或恢复
@@ -30,9 +30,22 @@ description: 导演椅个人 IP 口播剪辑、续剪和审片。转录后尽早
 ## 成片
 
 - 复用最新人工剪辑和原片可调入出点。标题若未定也继续剪。先把开场承诺和具体损失讲清，再解释原因与办法。重录听上下句，保留事实限定和有效即兴。转写重复先听原声。源音不支持的数字不要替换成稿件数字。
-- 按[画面与声音](references/edit-direction.md)设计。沿用小鹿身份。根据每条片的论证选镜头和声音，不按固定覆盖率填画面。默认亲自做，配乐优先已授权的 `gemini-api`。无须例行外派、另写一稿、反复试听投票或逐项过表。
+- 按[画面与声音](references/edit-direction.md)与[视觉标准](references/explainer-packaging.md)设计。质量标杆锚定 **12/20《企业AI落地，千万别直连ERP》**（`content-1797576895785-ap1ic5`）与 **12/22《人人都在用AI，公司为什么没变快？》**（`content-1796660202171-1d4er3`），连续因果动作参考 **12/24《你公司的 AI，用的是谁的权限？》v002**。沿用小鹿身份，默认亲自做，配乐优先已授权的 `gemini-api` / `submit_music`。无须例行外派、另写一稿、反复试听投票或逐项过表。
 - 新画风拿不准、结构变化会改变原意、用户要求先看或新增费用与外发范围时，尽早只问有分歧的部分。样片优先用同一句带声实片比较。已有明确约定的粗剪、分镜、预算等审批照办，见[决定记录](references/decisions.md)。已知选择不重问。
-- [导出检查](references/review-delivery.md)合格才标记可审。直接给可播放成片、版本、字幕和可改工程。收到本人确认后核回执，不用技术通过代替本人认可。
+- [导出检查](references/review-delivery.md)与下方 **AV Eval 硬门禁** 全部合格才标记可审（`mark_ready`）。直接给可播放成片、版本、字幕和可改工程。收到本人确认后核回执，不用技术通过代替本人认可。
+
+## 送审前硬门禁：B-roll 与视听 Eval（`check_av_eval`）
+
+每次调用 `autocrew_content action=mark_ready` 送审之前，**必须先运行 `autocrew_content action=check_av_eval{content_id}`**（底层执行 `scripts/av_eval_gate.py`，落盘 `04-edit/<version>/av-eval-report.json` 并绑定当前 `cut_sha`）。任一 Hard Blocker 为 Fail 或缺失结果时，服务端 `mark_ready` 会直接硬拦截（仅本人显式 `waive_av_eval` 可特例放行）。全部 11 道纯二元 Pass/Fail 是非题详单见 [evaluation-cases.md](references/evaluation-cases.md)：
+
+1. **真实 Motion 动效（`CE-01`）**：4fps `avg_MAD ≥ 3.5`、运动像素 `≥ 6.0%`、静态帧占比 `≤ 35%`、单镜连续定格 `≤ 3.0s`（绝对上限 `5.0s`）；严禁静态 PPT 卡片硬晾。
+2. **严禁 Python 合成 BGM（`CE-02`）**：禁止用 `score.py`/`compose.py` 的 `np.sin` 正弦波合成配乐，必须使用真实生成/授权音乐源（MP3/WAV/FLAC）。
+3. **配乐存在感与人乐比（`CE-03`）**：`V-M ∈ [10.5, 14.0] LU`（目标 12 LU）、配乐 `≥ -35 LUFS`、成片真峰值 `≤ -1.5 dBTP`。
+4. **干净人声无底噪与电音（`CE-04`）**：原片 30s RMS `< -45 dBFS` 时**必须先跑 ChatCut 原生 `isolate_voice` AI 人声分离**（禁止暴力拉 +35dB 数字增益或自写谱减脚本引入 8kHz 尖峰），停顿段 2–10kHz 底噪 `≤ -28 dB`、窄带尖峰 `= 0`。
+5. **克制 SFX 密度（`CE-05`）**：关键转场/弹卡/动作拟音 `≥ 15 次/分`，Foley 轨比人声低 `12–25 LU`。
+6. **本期独立定制美术与贴纸/多层动效（`CE-06`, `JE-01`）**：本期至少新生成 `≥ 8` 张专属美术资产（严禁零生图跨片抄 `walk0..5.png`/`02-carry.png` 7 张贴纸），善用贴纸（stickers）、图标微动效、高亮标注与多层 Motion 合成，严禁单层深蓝网格 Canvas PPT 或白底 OA 表单。
+7. **有效覆盖、清单侧边留卡与生动比喻必插 B-roll（`CE-07`, `JE-02`, `JE-03`, `JE-04`）**：叙事片有效覆盖 `≥ 48%`（目标 `≥ 55%`），清单/多要点口播 `≥ 55%` 且**必须利用 A-roll 左右留白挂高对比要点浮层卡（`mixed_frames > 0`）**；任何 `≥ 4s` 的生动比喻或具体业务场景（如「把上 AI 想成买新车」）严禁留成纯 A-roll 裸讲；顶边标题留白 ≥ 40px 零裁切、印章卡片零压字。
+8. **每精修完一条自动反哺导演椅**：每次完成精修迭代（`v001 → v002+`）后调用 `autocrew_content action=record_polish_lesson`，将本片新踩的坑、已验证修法与正反样本沉淀进 `evals/polish-lessons.jsonl`（与每次 `reject_cut` 自动写入的 `evals/cut-rejections.jsonl` 共同反哺 `av_eval_gate.py` 与本 Skill）。
 
 ## 排期
 

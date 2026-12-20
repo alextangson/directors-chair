@@ -34,16 +34,17 @@ import { groupById, groupOfPair, isRetired, withCoverGroups, type GroupView } fr
 import { currentCut, cutOf, runSliverCheck } from "./sliver/check.js";
 import { latestCheck, sliverKey, sliverVerdict, type Verdict } from "./sliver/verdict.js";
 import { addWorkUrl, recordMetrics } from "./desk-writes.js";
+import { appendApproveCutPolishLesson, appendCutRejection } from "./av-eval/feedback.js";
 
 export type DecisionAction =
   | "confirm_candidate" | "reject_candidate" | "approve_cut" | "reject_cut" | "pick_cover" | "reject_cover"
-  | "revoke_approval" | "i_published" | "confirm_receipt" | "correct_publish" | "attach_aroll" | "waive_sliver" | "waive_sliver_check"
+  | "revoke_approval" | "i_published" | "confirm_receipt" | "correct_publish" | "attach_aroll" | "waive_sliver" | "waive_sliver_check" | "waive_av_eval"
   | "undo_auto_attach" | "retire_cover_group" | "review_now" | "reject_stray_covers" | "recheck_files" | "retry_registration"
   | "add_work_url" | "record_metrics";
 
 export const DECISION_ACTIONS: readonly DecisionAction[] = [
   "confirm_candidate", "reject_candidate", "approve_cut", "reject_cut", "pick_cover", "reject_cover",
-  "revoke_approval", "i_published", "confirm_receipt", "correct_publish", "attach_aroll", "waive_sliver", "waive_sliver_check",
+  "revoke_approval", "i_published", "confirm_receipt", "correct_publish", "attach_aroll", "waive_sliver", "waive_sliver_check", "waive_av_eval",
   "undo_auto_attach", "retire_cover_group", "review_now", "reject_stray_covers", "recheck_files", "retry_registration",
   "add_work_url", "record_metrics",
 ];
@@ -112,7 +113,11 @@ async function approveCut(ctx: Ctx): Promise<Result> {
   // 抽帧检查默认拦（spec 2026-09-30 §12-1）：写批准之前在服务端重跑 / 核对指纹，不只靠推导和界面
   const gate = await sliverGate(ctx, f.sha256!);
   if (!gate.ok) return fail("sliver_blocked", `成片还不能通过：${gate.missing}。在「等你拍板」的「画面有闪帧」那件里看每处缝，修好重新导出，或逐处点「这处是故意的」`);
-  return { ok: true, decision: await push(ctx, { type: "cut_approval", fact_id: f.id, sha256: f.sha256, body_hash: bh }, "cut_approved") };
+  const decision = await push(ctx, { type: "cut_approval", fact_id: f.id, sha256: f.sha256, body_hash: bh }, "cut_approved");
+  // 若本轮经历过审片打回/多版精修/Eval 演进，自动沉淀到 evals/polish-lessons.jsonl（不阻塞批准主链）
+  const freshDoc = await readProductionDocOrEmpty(ctx.content.id, ctx.dataDir);
+  await appendApproveCutPolishLesson(ctx.dataDir, { contentId: ctx.content.id, title: ctx.content.title, doc: freshDoc, decision, cutFact: f }).catch(() => null);
+  return { ok: true, decision };
 }
 
 /** 重跑（同指纹直接用缓存）→ 用重算出的当前指纹判：结果必须对应现在的输入 */
@@ -151,6 +156,15 @@ async function waiveSliverCheck(ctx: Ctx): Promise<Result> {
   return { ok: true, decision: same ?? (await push(ctx, { type: "sliver_waive_all", sha256: cutSha, ...(check?.reason ? { note: check.reason } : {}) }, "sliver_check_waived")) };
 }
 
+/** 创始人显式放行本版成片的 B-roll 与视听 Eval 硬门禁（绑 round + 成片 sha） */
+async function waiveAvEval(ctx: Ctx): Promise<Result> {
+  const cutSha = str(ctx.params.cut_sha) || str(ctx.params.sha256) || currentCut(ctx.doc)?.sha256 || "";
+  if (!cutSha || !cutOf(ctx.doc, cutSha)) return fail("stale", "这版成片不在了，放行不继承：刷新看成片的检查结果");
+  const same = ctx.doc.decisions.find((d) => d.type === "av_eval_waive" && d.round === ctx.doc.round && d.sha256 === cutSha);
+  const note = str(ctx.params.note);
+  return { ok: true, decision: same ?? (await push(ctx, { type: "av_eval_waive", sha256: cutSha, ...(note ? { note } : {}) }, "av_eval_waived")) };
+}
+
 async function rejectWith(ctx: Ctx, type: "cut_reject" | "cover_reject", kind: Fact["kind"]): Promise<Result> {
   const note = str(ctx.params.note);
   if (!note) return fail("note_required", "打回要写原话，告诉剪辑哪里要改");
@@ -160,7 +174,13 @@ async function rejectWith(ctx: Ctx, type: "cut_reject" | "cover_reject", kind: F
   if (!f.sha256) return fail("stale", "页面上没有可打回的产物，刷新再看");
   const same = sameDecision(ctx.doc, type, (d) => d.sha256 === f.sha256 && d.note === note);
   const shas = Array.isArray(ctx.params.cover_shas) ? ctx.params.cover_shas.map(String) : f.id ? [f.sha256] : [];
-  return { ok: true, decision: same ?? (await push(ctx, { type, ...(f.id ? { fact_id: f.id } : {}), sha256: f.sha256, note, ...(type === "cover_reject" ? { shas, ...(Array.isArray(ctx.params.group_ids) ? { group_ids: ctx.params.group_ids.map(String) } : {}) } : {}) }, type === "cut_reject" ? "cut_rejected" : "cover_rejected")) };
+  if (same) return { ok: true, decision: same };
+  const decision = await push(ctx, { type, ...(f.id ? { fact_id: f.id } : {}), sha256: f.sha256, note, ...(type === "cover_reject" ? { shas, ...(Array.isArray(ctx.params.group_ids) ? { group_ids: ctx.params.group_ids.map(String) } : {}) } : {}) }, type === "cut_reject" ? "cut_rejected" : "cover_rejected");
+  if (type === "cut_reject") {
+    const cutFact = f.id ? ctx.doc.facts.find((x) => x.id === f.id) : undefined;
+    await appendCutRejection(ctx.dataDir, { contentId: ctx.content.id, title: ctx.content.title, doc: ctx.doc, decision, cutFact }).catch(() => null);
+  }
+  return { ok: true, decision };
 }
 
 /** 封面组按 §6.2 迁移后的样子（没落盘的迁移在内存里做） */
@@ -365,7 +385,7 @@ const HANDLERS: Record<DecisionAction, (ctx: Ctx) => Promise<Result>> = {
   pick_cover: pickCover, retire_cover_group: retireCoverGroup, review_now: reviewNow, reject_stray_covers: rejectStrayCovers, revoke_approval: revoke, i_published: published, confirm_receipt: confirmReceipt, correct_publish: correct,
   // 稿件页卡上的两个恢复动作（吸收 15）：重新核对文件（先对账再登记）、重试登记；登记由下面统一的 commitRegistration 跑
   recheck_files: async () => ({ ok: true }), retry_registration: async () => ({ ok: true }),
-  attach_aroll: attachAroll, waive_sliver: waiveSliver, waive_sliver_check: waiveSliverCheck,
+  attach_aroll: attachAroll, waive_sliver: waiveSliver, waive_sliver_check: waiveSliverCheck, waive_av_eval: waiveAvEval,
   undo_auto_attach: (c) => arollDecision(c, (f) => undoAutoAttach(c.content, c.doc, f, c.dataDir)),
   // 发布台手动工具（spec 2026-10-12 发布台 吸收 4 / 5）：按槽补作品链接、按平台手填数据
   add_work_url: addWorkUrl, record_metrics: recordMetrics,

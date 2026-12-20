@@ -34,6 +34,8 @@ import { applyRelease } from "./release.js";
 import { STORYBOARD_HINT, validateStoryboard } from "./storyboard.js";
 import { currentCut, triggerSliverCheck } from "./sliver/check.js";
 import { latestCheck } from "./sliver/verdict.js";
+import { hasProductionAvAssets, ingestDiskAvEvalReport } from "./av-eval/check.js";
+import { avEvalVerdict } from "./av-eval/verdict.js";
 import { chatcutHold, inUseEvidence } from "./chatcut-refs.js";
 import { publicationNext, publicationOverviewOf } from "./publication-overview.js";
 import { normalizePlatform } from "../publish/review-gate/platforms.js";
@@ -178,6 +180,42 @@ export async function executeMarkReady(params: Record<string, unknown>): Promise
     if (!f || f.kind !== "cut") return fail("not_found", `本轮没有这版成片：${factId}（用 record kind=cut 的回执或 summary 里的成片 fact_id）`);
     if (f.state !== "accepted") return fail("not_accepted", "这版成片还是候选：等创始人确认它是这条的成片再标");
     if (f.replaced_at) return fail("cut_replaced", "这版成片的文件被覆盖过：重新导出后 record kind=cut review=true");
+    // B-roll 与视听 Eval 硬门禁：若本轮已有检查记录/盘上报告或项目含 03-broll/05-audio 真实制作目录，
+    // 必须通过全部 Hard Blocker（或创始人显式 waive_av_eval）才允许 mark_ready 送审。
+    const cutSha = f.sha256 ?? "";
+    let evalDoc = doc;
+    if (cutSha && !evalDoc.av_eval_checks?.some((c) => c.round === evalDoc.round && c.cut_sha === cutSha)) {
+      const ingested = await ingestDiskAvEvalReport(contentId, dataDir, cutSha);
+      if (ingested) evalDoc = await readProductionDocOrEmpty(contentId, dataDir);
+    }
+    const requireCheck = await hasProductionAvAssets(contentRoot(contentId, dataDir));
+    const avGate = avEvalVerdict(evalDoc, cutSha, { requireCheck });
+    if (!avGate.ok) {
+      const offendingItems = [...avGate.failedItems, ...avGate.uncheckedItems].map((x) => ({
+        id: x.id,
+        name: x.name,
+        verdict: x.verdict,
+        offending: x.offending ?? [],
+        ...(x.critique ? { critique: x.critique } : {}),
+        ...(x.reason ? { reason: x.reason } : {}),
+        ...(x.fix_hint ? { fix_hint: x.fix_hint } : {}),
+      }));
+      return {
+        ok: false,
+        code: avGate.code ?? "av_eval_blocked",
+        error: `成片还不能标「可以审了」：${avGate.missing}`,
+        content_id: contentId,
+        fact_id: factId,
+        cut_sha: cutSha,
+        hard_blockers_failed: avGate.failedItems.map((x) => x.id),
+        hard_blockers_unchecked: avGate.uncheckedItems.map((x) => x.id),
+        failed_details: offendingItems,
+        ...(avGate.check?.report_path ? { report_path: avGate.check.report_path } : {}),
+        next_action: avGate.code === "av_eval_required"
+          ? `先运行 autocrew_content action=check_av_eval content_id="${contentId}" 通过全部 Hard Blocker 后，再调用 mark_ready。`
+          : "按 failed_details 里的 offending 列表和 fix_hint 逐项修完，重新导出并跑 check_av_eval 全绿后再 mark_ready（或由创始人显式 waive_av_eval 放行）。",
+      };
+    }
     const r = await mutateProduction(contentId, dataDir, (d) => {
       const fact = d.facts.find((x) => x.id === factId)!;
       const events = addReadyMark(d, fact, { host, ...(session ? { session } : {}) });
@@ -520,7 +558,7 @@ function nextAction(core: ReceiptCore, exp: Explanation): string {
   if (core.kind === "aroll") return `原片已在项目里（path）。从这个新路径导入 ChatCut，导入后 record kind=chatcut_project chatcut_project_id=<工程 id> uses_aroll=["${core.fact_id}"]。${TITLE_NEXT}`;
   if (core.kind === "chatcut_project") return TITLE_NEXT;
   if (core.kind === "storyboard") return `分镜已收下。要创始人拍板就用 ask kind=分镜 fact_id="${core.fact_id}"（选项里放 id=approve 表示通过），在对话展示同一份分镜和选项，用 answer_ask 记录本人原话。`;
-  if (core.kind === "cut") return `成片已收。把这版的字幕也报上来（record kind=srt for_cut="${core.fact_id}"）。配乐和混音都好了才算可以审：那时 mark_ready fact_id="${core.fact_id}"（或 record 时带 review=true），已可审就把这版成片送到对话里请本人审核，用 autocrew_review_inbox 核对决定。`;
+  if (core.kind === "cut") return `成片已收。把这版的字幕也报上来（record kind=srt for_cut="${core.fact_id}"）。配乐、混音与 B-roll 达标后先跑 check_av_eval，全部 Hard Blocker 通过再 mark_ready fact_id="${core.fact_id}"（或 record 时带 review=true），已可审就把这版成片送到对话里请本人审核，用 autocrew_review_inbox 核对决定。`;
   if (core.kind === "clean_master") return "无字幕母版已记下，绑在审过的那版成片上：英文版会用它当画面。成片换版后要从新时间线关掉字幕重新导出、重新报。";
   if (core.kind === "cover") return "封面已记下。一组要 3:4 + 4:3：下次用 paths 一次记一对，或第二张带 pair_with=<第一张 fact_id>。配齐即在对话里展示两图请本人选组。";
   const missing = exp.missing.length ? `还差：${exp.missing.join("、")}。` : "";
