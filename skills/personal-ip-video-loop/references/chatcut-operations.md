@@ -30,7 +30,7 @@ ChatCut 自动生成的字幕按转写片段硬切，断句碎、会把残字粘
 
 ## 在 ChatCut 里直接写动效
 
-当前会话按需要用 `create_motion_graphic_from_code` 写整屏 MG（1920×1080，时长等于该镜时间窗），`edit_item` 放到 B-roll 轨；审美与意图按 [画面与声音](edit-direction.md)。
+当前会话按需要用 `create_motion_graphic_from_code` 写整屏 MG（1920×1080，时长等于该镜时间窗），`edit_item` 放到 B-roll 轨；审美与意图按 [画面与声音](edit-direction.md) 与 [视觉标准](explainer-packaging.md)。涉及产品/软件界面、表格、群聊、审批弹窗、通知条、终端、收据/盖章卡片、仪表盘或光标交互演示时，先读本机 `~/.codex/skills/stageshow` 并遵守[产品 UI 与光标演示](explainer-packaging.md#产品-ui-与光标演示stageshow-触发与执行规则)的 5 条细则；复杂光标交互重点段优先用 `stageshow/kit` 本地渲染为 1080p MP4 再导入落轨。
 
 - 动作时间从 `preview_timeline views:["transcript"]` 取：以该镜起始帧为 0 换算每句话的相对帧，动作卡在词上。镜头要覆盖到这句话讲完；时间窗切在半句上时延长到句尾（下一个 B-roll 前没东西就放心延长）。
 - 放好后按口播节拍抽 6–12 帧（`viewerFrames`），逐帧查：物件互相压住、文字被卡片挡、画面标签和字幕说同一句话、标签贴近字幕带。发现就改，改完抽同一批帧复核。
